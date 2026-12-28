@@ -1,0 +1,8 @@
+.godot/
+web/
+output/
+.playwright-cli/
+*.log
+__pycache__/
+
+.DS_Store
