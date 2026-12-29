@@ -8,10 +8,14 @@ func _init():
 		var max_tries=0
 		for j in 24:
 			var m
-			for retry in 36:
+			for retry in 14:
 				m=Maze.new(i,33017+j*6547+i*1634+retry)
 				max_tries=maxi(max_tries,retry+1)
 				if m.suitable():break
+			assert(m.secret in m.tiles and m.wall_mark not in m.tiles and m.wall_mark not in m.terrain)
+			assert(m.bridges.size()>0 and m.guards.size()==2 and m.people.size()>=5)
+			assert(m.start in m.revealed)
+			if i==3:assert("Dining Hall" in m.room_names and "Throne Room" in m.room_names)
 			for wall in m.torches:
 				assert(wall not in m.tiles and m.torches[wall] in m.tiles)
 				assert(wall.distance_squared_to(m.torches[wall])==1)
@@ -25,7 +29,9 @@ func _init():
 					assert(m.can_stand(approach))
 					assert(not m.can_stand(approach+Vector2(dir)*.15))
 					assert(not m.can_stand(Vector2(wall)))
-					if dir not in orientations:
+					if wall in m.terrain or wall in m.blocked or wall==m.wall_mark:
+						assert(not m.mount(wall,cell))
+					elif dir not in orientations:
 						assert(m.find_mount(approach,1.08,Vector2(dir))==[wall,cell])
 						orientations[dir]=true
 					checked+=1

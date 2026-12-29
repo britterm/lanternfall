@@ -3,12 +3,14 @@ extends SceneTree
 const Game=preload("res://scripts/main.gd")
 var g
 var checks=0
+var failed=false
 func _init():
 	call_deferred("play")
 
 func verify(ok,what):
 	checks+=1
 	if not ok:
+		failed=true
 		printerr("FAIL: ",what)
 		quit(1)
 		assert(ok,what)
@@ -53,13 +55,17 @@ func fight_boss():
 	var boss=g.enemies.filter(func(e):return e.boss>=0)[0]
 	g.hero=boss.p+(Vector2(0,1.1) if g.area=="maze" else Vector2(63,0))
 	var boss_name=g.BOSSES[boss.boss]
-	for i in 2600:
-		if g.st().boss:break
-		if boss.wind>0 and boss.wind<.13:g.parry()
-		if boss.stun>0 and boss.stun>.41:g.attack(true)
+	for i in 9000:
+		if boss not in g.enemies:break
+		if boss.wind>0 and boss.wind<.10 and boss.move not in g.Beasts.SHOTS:g.parry()
+		if boss.charge>0 and g.planar(boss.p-g.hero).length()<1.8:g.parry()
+		for shot in g.shots:
+			if g.planar(shot.p-g.hero).length()<.34+.115*shot.speed:g.parry()
+		if boss.stun>.4:g.attack(true)
 		tick(1.0/60)
 		if g.mode=="dead":break
-	verify(g.st().boss,"defeat "+boss_name)
+	if boss in g.enemies:print(boss_name," HP ",boss.hp," hero ",g.hp," ",g.mode," last ",boss.move)
+	verify(boss not in g.enemies and g.mode!="dead","defeat "+boss_name)
 	print("Beat ",boss_name," using parries and heavy attacks")
 
 func verify_death():
@@ -253,6 +259,69 @@ func verify_story():
 	verify(g.mode=="dead" and g.depth==4 and not g.st().boss,"burnout restarts forest")
 	print("New run and fire deadline verified")
 
+func verify_encounters():
+	for b in g.Beasts.DECKS.size():
+		var moves={}
+		var last=""
+		var repeats=false
+		for i in 40:
+			var choice=g.Beasts.choose(b,last)
+			if choice==last:repeats=true
+			moves[choice]=true
+			last=choice
+		verify(not repeats and moves.size()==g.Beasts.DECKS[b].size() and moves.size()>=3,"varied boss moves")
+	for level in 5:
+		g.seed_debug(level)
+		var m=g.maze()
+		var key=m.guide
+		var kinds={}
+		var ranged=false
+		for foe in g.enemies:
+			if foe.boss>=0:continue
+			kinds[foe.kind]=true
+			ranged=ranged or foe.move in g.Beasts.RANGED
+			if foe.hp<=roundi(3*1.85*1.24):verify(false,"starter heavy should leave foes alive")
+		verify(kinds.size()==4 and ranged,"different enemy types including ranged")
+		use(m.people[key])
+		close_dialog()
+		verify(g.trail.size()>0 and g.trail[0] in m.tiles,"guide lights a real route")
+		use(m.people[key+1])
+		close_dialog()
+		use(m.people[key+4])
+		close_dialog()
+		g.open_map()
+		verify(g.tracked==key+4,"track latest quest")
+		g.navigate(KEY_LEFT)
+		verify(g.tracked==key+1 and g.map_index==level,"cycle to vault objective")
+		var rows=g.QuestBook.active(g)
+		verify(rows.size()==2 and rows[0].goal==m.secret and rows[1].goal==m.loot[-1],"map coordinates")
+		g.navigate(KEY_LEFT)
+		verify(g.tracked==-1,"hide all quest markers")
+		g.navigate(KEY_M)
+		use(m.loot[-1])
+		verify(g.stats.quests[key+4]==2,"recover treasure")
+		use(m.people[key+2])
+		close_dialog()
+		verify(not g.visible_npc(key+2) and g.enemies[-1].id==500,"impostor becomes hostile")
+		use(m.people[key+3])
+		close_dialog()
+		verify(g.stats.quests[key+3]==1,"captive asks for help")
+		for e in g.enemies.duplicate():
+			if e.id in m.guards:g.kill(e)
+		use(m.people[key+3])
+		close_dialog()
+		verify(g.stats.quests[key+3]==2 and not g.visible_npc(key+3),"rescue only after both guards")
+		use(m.secret)
+		verify(g.area=="vault" and g.enemies[0].boss==level+3,"correct secret keeper")
+		fight_boss()
+		close_dialog()
+		verify(level in g.stats.relics and g.stats.quests[key+1]==2 and not g.st().boss,"bound relic independent from main boss")
+		use(g.SOUTH)
+		verify(g.area=="maze" and g.hero==Vector2(m.secret),"return through rune")
+		g.fall("Test relic")
+		verify(level in g.stats.relics,"relic persists after death")
+	print("All field quests and secret rooms verified")
+
 func play():
 	if "--debug" not in OS.get_cmdline_user_args():
 		printerr("Run tests with -- --debug")
@@ -262,11 +331,16 @@ func play():
 	root.add_child(g)
 	g.set_process(false)
 	g.sfx.muted=true
+	seed(212)
 	g.debug_seed=702195
 	verify_fight()
 	verify_death()
 	verify_save()
 	verify_mounts()
 	verify_story()
+	verify_encounters()
+	if failed:
+		quit(1)
+		return
 	print("PASS: ",checks," adventure assertions")
 	quit()

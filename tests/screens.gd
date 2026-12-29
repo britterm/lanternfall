@@ -36,7 +36,10 @@ func smoke():
 		for cell in [m.end,m.loot[2],m.mobs[1]]:
 			game.hero=Vector2(cell)
 			await frame()
+		game.meet(m.guide+1)
 		game.open_map()
+		await frame()
+		game.choose_quest(m.guide+1)
 		await frame()
 		game.set_mode("")
 		game.fall("Test")
@@ -44,6 +47,13 @@ func smoke():
 		game.confirm_item()
 		game.hero=Vector2(game.fallen.pos)
 		await frame()
+		game.seed_debug(level,"secret")
+		game.Beasts.prepare(game,game.enemies[0])
+		game.attack(true)
+		game.swing=.28
+		await frame()
+		var player=game.sfx.players[level]
+		assert(game.sfx.current==level and player.playing and player.stream.loop)
 		if level in [0,2,4]:
 			game.seed_debug(level,"boss")
 			await frame()
@@ -54,5 +64,10 @@ func smoke():
 	await frame()
 	game.set_mode("win")
 	await frame()
-	print("UI smoke pass complete")
+	game.sfx.music_level=0
+	game.sfx.update_music(4,true,1.)
+	for player in game.sfx.players:assert(not player.playing)
+	game.queue_free()
+	await create_timer(.15).timeout
+	print("UI and soundtrack smoke pass complete")
 	quit()

@@ -4,6 +4,7 @@ var library={}
 var voices=[]
 var muted=false
 func _ready():
+	prepare_music()
 	var noise=RandomNumberGenerator.new()
 	noise.seed=32
 	for k in 8:
@@ -43,3 +44,43 @@ func play(key):
 	v.stream=library[key]
 	v.pitch_scale=randf_range(.96,1.04)
 	v.play()
+
+# Music stays on the same playhead in the hall, passages and boss rooms.
+# Crossfade independent players on floor changes so rapid map travel is safe.
+const SCORE=[
+	preload("res://music/Below-the-Wick.ogg"),
+	preload("res://music/Procession-of-Dust.ogg"),
+	preload("res://music/Under-the-Roots.ogg"),
+	preload("res://music/The-Hollow-Crown.ogg"),
+	preload("res://music/Run-Before-the-Dawn.ogg")]
+const TITLES=["Below the Wick","Procession of Dust","Under the Roots","The Hollow Crown","Run Before the Dawn"]
+const MIX=[0.0,.22,.48,.82]
+const VOLUME_LABEL=["Off","Low","Medium","High"]
+var music_level=2
+var players=[]
+var gains=[]
+var current=-1
+var duck=1.0
+
+func prepare_music():
+	for track in SCORE:
+		var player=AudioStreamPlayer.new()
+		track.loop=true
+		player.stream=track
+		player.playback_type=AudioServer.PLAYBACK_TYPE_STREAM
+		player.volume_db=-80
+		add_child(player)
+		players.append(player)
+		gains.append(0.0)
+
+func update_music(floor_id,quiet,dt):
+	current=floor_id
+	duck=move_toward(duck,.57 if quiet else 1.0,dt*1.4)
+	for i in players.size():
+		var player=players[i]
+		var active=i==current and music_level>0
+		if active and not player.playing:player.play()
+		if not player.playing:continue
+		gains[i]=move_toward(gains[i],MIX[music_level] if active else 0.,dt*(2.0 if music_level==0 else .38))
+		player.volume_linear=gains[i]*duck
+		if not active and gains[i]<=0.:player.stop()

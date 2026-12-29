@@ -5,6 +5,7 @@ var panel_title=""
 var panel_sub=""
 var panel_hint=""
 var menu_size=0
+var journal_page=0
 const INACTIVE=Color("81849b")
 const EDGE=Color("8d6549")
 const COPPER=Color("624338")
@@ -74,6 +75,7 @@ func hud():
 		"hall":where="Hearth Hall"
 		"passage":where="South Passage"
 		"arena":where="Guardian's Keep"
+		"vault":where=QuestBook.VAULTS[depth]
 	var w= maxi(123,measure(where)+48)
 	frame(630-w,10,w,40,Color("151526e8"))
 	text(DEPTH[depth],640-w,18,GOLD)
@@ -84,7 +86,10 @@ func hud():
 	text("Q  Journal",620,35,PAPER,1,2)
 	hitboxes.append([Rect2(630-w,10,w/2,41),"map"])
 	hitboxes.append([Rect2(630-w/2,10,w/2,41),"journal"])
-	if debug:text("F1  Playtest",625,57,DIAMOND,1,2)
+	if area=="maze":
+		var title=maze().location(Vector2i(hero.round()))
+		if title!="":text(title,625,57,GOLD,1,2)
+	if debug:text("F1  Playtest",625,71,DIAMOND,1,2)
 	var list=[["WASD","Move"],["E","Use"],["J","Slash"],["K","Heavy"],["Space","Parry"],["T","Torch"],["H","Tonic"]]
 	var width=-13
 	for z in list:width+=measure(z[0])+measure(z[1])+26
@@ -107,13 +112,24 @@ func hud():
 	if guard_cd>0:
 		var p=screen_pos(hero)
 		box(p.x-12,p.y+4,24,3,SHADOW)
-		box(p.x-12,p.y+4,24*(1-guard_cd/.54),2,DIAMOND)
+		box(p.x-12,p.y+4,24*(1-guard_cd/(.39 if 2 in stats.relics else .54)),2,DIAMOND)
 	for e in enemies:
 		if e.boss>=0 and planar(hero-e.p).length()<5.8:
 			frame(200,12,240,27)
 			text(BOSSES[e.boss],320,17,GOLD,1,1)
 			box(207,28,226,6,SHADOW)
 			box(208,29,224*e.hp/e.max,4,Color("e64843"))
+			if e.wind>0 or e.stun>0:
+				var direct=e.move not in Beasts.SHOTS and e.move not in Beasts.CHARGES
+				var cue=DIAMOND if e.stun>0 or (direct and e.wind<=PARRY) else GOLD
+				var label="Stunned" if e.stun>0 else e.move.capitalize()
+				box(258,39,124,14,SHADOW)
+				text(label,264,41,cue)
+				box(320,44,57,4,EDGE)
+				if e.stun>0:box(320,44,57*e.stun/1.08,4,DIAMOND)
+				else:
+					box(320,44,57*(1.-e.wind/e.wind_time),4,cue)
+					if direct:box(377-57*PARRY/e.wind_time,44,57*PARRY/e.wind_time,4,DIAMOND)
 	if burn>=0:
 		frame(218,10,204,27,Color("391824"),FIRE)
 		text("North gate",232,20,GOLD)
@@ -151,9 +167,10 @@ func dialogue():
 func objective():
 	if stats.won:return "You escaped the Dark Woods."
 	if burn>=0:return "Reach the north gate before the forest burns."
+	if area=="vault":return "Defeat the keeper for the "+QuestBook.RELICS[depth]+"." if depth not in stats.relics else "Return through the south door."
 	if depth==4:return "Slay Cinderheart in the central clearing."
 	if stats.key:return "Use the Warden's key on the north gate."
-	if area=="arena":return "Open the reward chest." if st().boss else "Parry the guardian when the warning turns green."
+	if area=="arena":return "Open the reward chest." if st().boss else "Parry the guardian when the warning turns teal."
 	if area=="hall":
 		if stats.north:return "Climb through the north gate or travel on your map."
 		return "Take the southern door. Search for the Warden's key."
@@ -161,95 +178,172 @@ func objective():
 	return "The far gate is open. Seek the southern rim."
 
 func journal():
-	frame(67,23,506,314)
-	text("Journal",88,41,GOLD,2)
-	text(DEPTH[depth]+"   /   "+FLOORS[depth],552,46,DIAMOND,1,2)
-	rule(87,66,466)
-	text("The ascent",89,80,GOLD)
-	wrap_text(objective(),89,95,452)
-	var q=stats.quests
-	var quests=[
-		["Amber light","Bring 3 amber to Orin in the hall.   %d / 3"%stats.gems],
-		["Lost patrol","Defeat 8 monsters for Vale.   %d / 8"%mini(8,stats.kills)],
-		["A sister lost","Return to Corin in the south passage." if q[3]==2 else "Find Linn in the mossy vaults."],
-		[],["River lights","Set 8 torches in the Drowned Halls.   %d / 8"%mini(8,stages[1].lights.size())],
-		["Dawnplate","Bring Rowan 5 ore in the ruins.   %d / 5"%stats.ore]]
-	var y=125
-	for i in quests.size():
-		if not q[i] or i==3:continue
-		text(quests[i][0],89,y,SILVER if q[i]==2 else GOLD)
-		text("Complete" if q[i]==2 else quests[i][1],203,y,DIAMOND if q[i]==2 else WHITE)
-		y+=21
-	if y==125:text("Speak to travelers with a gold ! to find side quests.",89,125,SILVER)
-	rule(87,239,466)
-	text(WEAPONS[stats.weapon]+"    /    "+ARMORS[stats.armor],89,254,GOLD)
-	text("%d attack    %d armor    %d ore    %d amber    %d tonics"%[power(),defense(),stats.ore,stats.gems,stats.potions],89,274)
-	text("Run %d     /     Floor time  %s"%[stats.seed,clock_text(st().get("elapsed",0.0))],89,310,SILVER)
-	text("Q   Close",551,310,DIAMOND,1,2)
+	frame(53,15,534,330)
+	text("Journal",74,31,GOLD,2)
+	text(DEPTH[depth]+"   /   "+FLOORS[depth],565,37,DIAMOND,1,2)
+	rule(73,56,494)
+	text("The ascent",75,69,GOLD)
+	wrap_text(objective(),75,84,480)
+	var quests=QuestBook.active(self)
+	var y=108
+	if quests.is_empty():text("Talk to a traveler with a gold ! to discover a quest.",75,y,SILVER)
+	journal_page=mini(journal_page,maxi(0,(quests.size()-1)/5))
+	var offset=journal_page*5
+	for i in range(offset,mini(quests.size(),offset+5)):
+		var q=quests[i]
+		text(q.title,75,y,DIAMOND if tracked==q.id else GOLD)
+		text(DEPTH[q.level]+"  /  "+q.where,235,y,PAPER)
+		text(q.desc,75,y+11,SILVER)
+		y+=24
+	if quests.size()>5:text("Left / Right    %d of %d"%( [journal_page+1,ceili(quests.size()/5.)] ),565,228,GOLD,1,2)
+	rule(72,242,494)
+	text(WEAPONS[stats.weapon]+"    /    "+ARMORS[stats.armor],75,255,GOLD)
+	text("%d attack    %d armor    %d ore    %d amber    %d tonics"%[power(),defense(),stats.ore,stats.gems,stats.potions],75,271)
+	var charms=[]
+	for id in stats.relics:charms.append(QuestBook.RELICS[id])
+	text("Relics   "+(",  ".join(charms) if charms else "None yet"),75,287,DIAMOND)
+	text("Run %d     /     Floor time  %s"%[stats.seed,clock_text(st().get("elapsed",0.0))],75,321,SILVER)
+	text("M   Map     Q   Close",565,321,DIAMOND,1,2)
 
 func map_pos(m,n):
 	var v=Vector2(n)
-	return Vector2(409,177)+(Vector2(v.x-v.y,v.x+v.y)*95.5/m.radius).round()
+	return Vector2(433,166)+(Vector2(v.x-v.y,v.x+v.y)*92.0/m.radius).round()
 
-func map_pin(m,n,label,c):
+func map_icon(m,n,icon):
 	var p=map_pos(m,n)
-	diamond(p,8,8,SHADOW)
-	diamond(p,6,6,c)
-	if label!="":text(label,p.x,p.y-3,SHADOW,1,1,false)
+	overlay.draw_circle(p,7,SHADOW)
+	spr(icon,p+Vector2(0,7))
+
+func pulse(p):
+	var wave=.5+.5*sin(time*4)
+	for i in range(4,0,-1):
+		overlay.draw_circle(p,i*3.1+wave*2,Color(1,.24,.45,.15))
+	overlay.draw_arc(p,9+wave*3,0,TAU,32,Color("ff92ad"),1)
+	overlay.draw_circle(p,5,Color("ff437c"))
+	overlay.draw_circle(p,2.5,WHITE)
+
+func choose_quest(id):
+	tracked=-1 if tracked==id else id
+	map_index=depth
+	for q in QuestBook.active(self):
+		if q.id==tracked and q.level<=stats.top:map_index=q.level
+	sfx.play("click")
+
+func cycle_quest(dir):
+	var ids=[-1]
+	for q in QuestBook.active(self):ids.append(q.id)
+	if ids.size()==1:return
+	choose_quest(ids[posmod(maxi(0,ids.find(tracked))+dir,ids.size())])
+
+func quest_marker(q):
+	if q.is_empty() or q.level!=map_index or q.goal==null:return
+	if q.where in ["South Passage","Hearth Hall"]:
+		# Zoom the hall or passage into the floor map for precise hand-ins.
+		frame(321,83,224,155,Color("101122"))
+		text(q.where,433,95,GOLD,1,1)
+		if q.where=="Hearth Hall":
+			overlay.draw_texture_rect(HALL,Rect2(333,108,200,113),false)
+			overlay.draw_texture_rect(preload("res://art/hall_front.png"),Rect2(333,108,200,113),false)
+			var p=Vector2(333,108)+q.goal*.3125
+			spr("npc"+str(q.id),p,.55)
+			pulse(p)
+		else:
+			overlay.draw_texture_rect(preload("res://art/passage.png"),Rect2(333,108,200,113),false)
+			var p=Vector2(333,108)+q.goal*.3125
+			spr("npc2",p,.55)
+			pulse(p)
+		text("R   Return to Hearth Hall",433,223,WHITE,1,1)
+	else:pulse(map_pos(layouts[map_index],q.goal))
 
 func map_page():
-	frame(13,12,614,336)
-	text("Torch map",32,29,GOLD,2)
-	text("Choose a discovered floor",32,56,SILVER)
+	frame(10,9,620,342,Color("101121"))
+	frame(20,18,218,323,Color("19192c"),COPPER)
+	text("Torch map",35,29,GOLD,2)
+	text("M  Close",225,34,SILVER,1,2)
+	rule(34,51,189)
 	for i in 5:
 		var id=4-i
-		var y=76+i*26
-		if map_index==id:frame(31,y-5,190,21,DUSK)
-		text(DEPTH[id],41,y+2,DIAMOND if id==depth else SILVER)
-		text(FLOORS[id] if id<=stats.top else "Undiscovered",77,y+2,WHITE if id<=stats.top else INACTIVE)
+		var y=62+i*16
+		if map_index==id:
+			box(27,y-3,204,14,Color("393146"))
+			box(27,y-3,2,14,GOLD)
+		text(DEPTH[id],36,y,DIAMOND if id==depth else SILVER)
+		text(FLOORS[id] if id<=stats.top else "Undiscovered",69,y,WHITE if id<=stats.top else INACTIVE)
 		if id<=stats.top:
-			hitboxes.append([Rect2(31,y-5,190,21),"floor"+str(id)])
-			if stages[id].done:text("*",207,y+2,GOLD)
-	rule(32,214,188)
+			hitboxes.append([Rect2(27,y-3,204,15),"floor"+str(id)])
+			if stages[id].done:text("*",219,y,GOLD)
+	rule(34,144,189)
+	text("Quests",35,155,GOLD)
+	text("Left / Right",222,155,SILVER,1,2)
+	hitboxes.append([Rect2(146,150,35,17),"prev"])
+	hitboxes.append([Rect2(182,150,46,17),"next"])
+	var list=QuestBook.active(self)
+	var idx=-1
+	var focus={}
+	for i in list.size():
+		if tracked==list[i].id:
+			focus=list[i]
+			idx=i
+	var base=clampi(idx-1,0,maxi(0,list.size()-4))
+	if not list.size():wrap_text("Talk to travelers to discover side quests.",35,177,176,1,SILVER)
+	for i in range(base,mini(base+4,list.size())):
+		var q=list[i]
+		var y=174+(i-base)*14
+		if i==idx:
+			box(27,y-3,204,13,Color("42283d"))
+			overlay.draw_circle(Vector2(34,y+3),3,Color("ff648e"))
+		text(q.title,42,y,WHITE if idx==i else SILVER)
+		text(DEPTH[q.level],222,y,GOLD,1,2)
+		hitboxes.append([Rect2(27,y-3,204,14),"quest"+str(q.id)])
+	rule(34,233,189)
+	if focus.is_empty():wrap_text("Click a quest or use Left and Right to track its goal.",35,246,185,1,SILVER)
+	else:
+		text(DEPTH[focus.level]+"   /   "+focus.where,35,243,Color("ff94ad"))
+		wrap_text(focus.desc,35,257,187,1,WHITE,11)
+	text("Up / Down   Browse floors",35,300,SILVER)
+	if burn>=0:text("Travel sealed by fire",35,319,FIRE)
+	else:
+		text("Enter   Travel      R   Hearth Hall",35,319,GOLD)
+		hitboxes.append([Rect2(29,313,82,18),"travel"])
+		hitboxes.append([Rect2(114,313,108,18),"home"])
 	var m=layouts[map_index]
 	var state=stages[map_index]
-	var wide=136.0/m.radius
+	var wide=137./m.radius
+	var ctr=Vector2(433,166)
+	for r in [47,94,136,140]:overlay.draw_arc(ctr,r,0,TAU,120,EDGE if r>=136 else Color("1f2034"),1)
+	for i in 48:
+		var dir=Vector2.from_angle(i*TAU/48)
+		line(ctr+dir*135,ctr+dir*(126 if i%3==0 else 132),EDGE)
+	text("N",433,16,GOLD,1,1)
+	text("W",282,162,GOLD,1,1)
+	text("E",584,162,GOLD,1,1)
+	text("S",433,309,GOLD,1,1)
 	for p in m.revealed:
-		diamond(map_pos(m,p),wide*.75,wide*.75,Color("616582"))
+		diamond(map_pos(m,p),wide*.96,wide*.96,Color("b48756") if p in m.bridges else Color("647391"))
 	for wall in m.torches:
 		var pt=map_pos(m,m.mount_center(wall))
 		box(pt.x-1,pt.y-1,3,3,GOLD)
 	for i in m.loot.size():
-		if i not in state.chests and m.loot[i] in m.seen:map_pin(m,m.loot[i],"C",GOLD)
-	for i in m.people:
-		if stats.quests[i]!=2:map_pin(m,m.people[i],"!",WHITE)
-	for i in m.seals.size():
-		map_pin(m,m.seals[i],"*",DIAMOND if i in state.wards else Color("c492f5"))
-	map_pin(m,m.start,"S",SILVER)
-	map_pin(m,m.end,"E",FIRE)
-	if map_index==4 and not state.boss:map_pin(m,Vector2i.ZERO,"!",FIRE)
+		if i not in state.chests and m.loot[i] in m.seen:map_icon(m,m.loot[i],"cache0")
+	for i in m.seals.size():map_icon(m,m.seals[i],"crystal1" if i in state.wards else "crystal0")
+	map_icon(m,m.start,"doorpin1")
+	map_icon(m,m.end,"doorpin0")
+	if map_index==4 and not state.boss:spr("flame1",map_pos(m,Vector2i.ZERO)+Vector2(0,7),.7)
 	for pack in packs():
-		if pack.level==map_index:map_pin(m,pack.pos,"P",DIAMOND)
-	if depth==map_index and area!="hall":
-		var p=map_pos(m,hero if area=="maze" else (m.end if area=="arena" else m.start))
-		overlay.draw_arc(p,8+sin(time*4)*2,0,TAU,24,DIAMOND,1)
-		diamond(p,4,4,WHITE)
-		diamond(p,3,3,DIAMOND)
-	overlay.draw_arc(Vector2(409,177),143,0,TAU,100,EDGE,1)
-	text("N",409,20,GOLD,1,1)
-	text("W",253,174,GOLD,1,1)
-	text("E",565,174,GOLD,1,1)
-	text("S",409,327,GOLD,1,1)
-	text("S   Entry      E   Exit      C   Chest",34,227,PAPER)
-	text("*   Ward      !   Traveler or boss",34,243,PAPER)
-	text("P   Pack      +   You",34,259,DIAMOND)
-	text("T   Mount a torch on a wall" if map_index!=4 else "T   Mount a torch on a tree",34,279,GOLD)
-	if burn>=0:text("Travel sealed by fire",34,303,FIRE)
-	else:
-		text("Enter   Travel      R   Hearth Hall",34,303,WHITE)
-		hitboxes.append([Rect2(29,295,83,20),"travel"])
-		hitboxes.append([Rect2(115,295,100,20),"home"])
-	text("Up / Down   Browse     M   Close",34,322,SILVER)
+		if pack.level==map_index:spr("pack",map_pos(m,pack.pos)+Vector2(0,7),.52)
+	if depth==map_index:
+		var n=hero if area=="maze" else (m.end if area=="arena" else (m.secret if area=="vault" else m.start))
+		var p=map_pos(m,n)
+		overlay.draw_arc(p,7+sin(time*4),0,TAU,24,DIAMOND,2)
+		overlay.draw_circle(p,3,WHITE)
+	quest_marker(focus)
+	for item in [[263,"cache0","Chest"],[321,"crystal0","Ward"],[377,"doorpin1","Entry"],[433,"doorpin0","Exit"]]:
+		spr(item[1],Vector2(item[0],336))
+		text(item[2],item[0]+11,326,SILVER)
+	overlay.draw_circle(Vector2(485,329),4,Color("ff648e"))
+	text("Goal",496,326,SILVER)
+	overlay.draw_arc(Vector2(545,329),5,0,TAU,24,DIAMOND,2)
+	text("You",557,326,SILVER)
 
 func menus():
 	panel_hint="Up / Down   Choose      E   Confirm      Esc   Back"
@@ -258,8 +352,9 @@ func menus():
 	match mode:
 		"debug":
 			panel_title="Playtest"
+			panel_hint="1-5   Secret rooms     Up / Down   Choose     E   Start"
 			panel_sub="Temporary run   /   Your normal save stays safe"
-			row_labels=["Hearth Hall","B4    The Underkeep","B3    Drowned Halls","B2    Rootbound Vault","B1    Twilight Ruins","Sky   Dark Woods","Boss   /   Iron Warden","Boss   /   Briar King","Boss   /   Cinderheart","Forest escape"]
+			row_labels=["Hearth Hall","B4    Deep Caverns","B3    Ancient Ruins","B2    The Rootbound","B1    Ancient Castle","Sky   Dark Woods","Boss   /   Iron Warden","Boss   /   Briar King","Boss   /   Cinderheart","Forest escape"]
 		"shop":
 			panel_title="Shop"
 			panel_sub="%d gold     %d ore     %d amber     %d tonics"%[stats.gold,stats.ore,stats.gems,stats.potions]
@@ -275,16 +370,16 @@ func menus():
 				var tier=stats.blades[k] if i<3 else stats.plates[k]
 				var worn=stats.weapon==k if i<3 else stats.armor==k
 				var name_text=WEAPONS[k] if i<3 else ARMORS[k]
-				var prop=str([3,5,6][k]+tier*2)+" ATK" if i<3 else str(k+tier)+" DEF"
+				var prop=str([3,5,6][k]+tier*2+int(0 in stats.relics))+" ATK" if i<3 else str(k+tier+int(3 in stats.relics))+" DEF"
 				if tier>=0:name_text+="   +"+str(tier)+"    "+prop
 				row_labels.append(name_text+"|"+("Equipped" if worn else ("Equip" if tier>=0 else ["","Neris","Corin","","Vale","Rowan"][i]+" quest")))
 			for i in [stats.blades[stats.weapon],stats.plates[stats.armor]]:
 				row_labels.append(("Forge equipped blade" if row_labels.size()==6 else "Forge equipped armor")+"|"+("Max" if i>=5 else str(3+i*3)+" ore"))
 			row_labels.append("Leave armory")
 		"pause":
-			panel_title="Emberward"
+			panel_title="Lanternfall"
 			panel_sub="Run %d    /    %s    /    %s"%[stats.seed,FLOORS[depth],clock_text(age)]
-			row_labels=["Resume","Torch map","Journal","Controls","Sound|"+("Off" if sfx.muted else "On"),"New run"]
+			row_labels=["Resume","Torch map","Journal","Controls","Sound effects|"+("Off" if sfx.muted else "On"),"Music   /   "+sfx.TITLES[depth]+"|"+sfx.VOLUME_LABEL[sfx.music_level],"New run"]
 			if debug:row_labels.append("Playtest menu")
 		"confirm":
 			panel_title="Begin again?"
@@ -302,7 +397,9 @@ func draw_menu():
 	var h=126+menu_size*21
 	var y=180-h/2
 	frame(123,y,394,h)
-	text(panel_title,320,y+16,GOLD,2,1)
+	if mode=="pause":
+		surface.draw_texture_rect(preload("res://art/logo.png"),Rect2(228,y-22,184,58),false)
+	else:text(panel_title,320,y+16,GOLD,2,1)
 	text(panel_sub,320,y+41,PAPER,1,1)
 	rule(144,y+60,352)
 	for i in menu_size:
@@ -391,8 +488,11 @@ func confirm_item():
 				4:
 					sfx.muted=not sfx.muted
 					save_game()
-				5:set_mode("confirm")
-				6:set_mode("debug")
+				5:
+					sfx.music_level=(sfx.music_level+1)%sfx.MIX.size()
+					save_game()
+				6:set_mode("confirm")
+				7:set_mode("debug")
 		"confirm":
 			if selected==1:new_run()
 			else:set_mode("pause")
@@ -418,9 +518,9 @@ func controls():
 		["K / Right click","Heavy sweep. Extra damage after a parry."],
 		["Space","Tap as the attack cue turns teal. Early or"],
 		["","late blocks let the full hit through."],
-		["H","Use a tonic to heal 6 health."],
+		["H","Drink a tonic to restore health."],
 		["T","Mount a torch on a wall or tree. Unlimited."],
-		["M","Map and travel. R returns to Hearth Hall."],
+		["M","Up/Down floors, Left/Right quests, R hall."],
 		["Q","Quests, objectives and equipment."],
 		["Esc","Pause and save. Close a menu."]]
 	for i in rows.size():
@@ -459,6 +559,9 @@ func open_map():
 	map_index=depth
 
 func navigate(key_code):
+	if mode=="debug" and debug and key_code>=KEY_1 and key_code<=KEY_5:
+		seed_debug(key_code-KEY_1,"secret")
+		return
 	if key_code==KEY_ESCAPE:
 		if mode=="": 
 			save_game()
@@ -467,11 +570,17 @@ func navigate(key_code):
 		return
 	if mode=="map":
 		match key_code:
-			KEY_UP,KEY_W,KEY_LEFT,KEY_A:map_index=mini(stats.top,map_index+1)
-			KEY_DOWN,KEY_S,KEY_D,KEY_RIGHT:map_index=maxi(0,map_index-1)
+			KEY_UP,KEY_W:map_index=mini(stats.top,map_index+1)
+			KEY_DOWN,KEY_S:map_index=maxi(0,map_index-1)
 			KEY_M:set_mode("")
+			KEY_LEFT,KEY_A:cycle_quest(-1)
+			KEY_RIGHT,KEY_D,KEY_TAB:cycle_quest(1)
 			KEY_R:travel(0,true)
 			KEY_E,KEY_ENTER,KEY_KP_ENTER:travel(map_index)
+		return
+	if mode=="journal" and key_code in [KEY_LEFT,KEY_RIGHT,KEY_M]:
+		if key_code==KEY_M:open_map()
+		else:journal_page=posmod(journal_page+(1 if key_code==KEY_RIGHT else -1),maxi(1,ceili(QuestBook.active(self).size()/5.)))
 		return
 	if mode=="journal" and key_code==KEY_Q:
 		set_mode("")
@@ -493,7 +602,9 @@ func navigate(key_code):
 		KEY_T:place_light()
 		KEY_H:potion()
 		KEY_M:open_map()
-		KEY_Q:set_mode("journal")
+		KEY_Q:
+			journal_page=0
+			set_mode("journal")
 		KEY_F1:
 			if debug:set_mode("debug")
 
@@ -507,6 +618,9 @@ func mouse_input(event):
 			if click:confirm_item()
 		elif click:
 			if cmd.begins_with("floor"):map_index=int(cmd.right(1))
+			elif cmd.begins_with("quest"):choose_quest(int(cmd.substr(5)))
+			elif cmd=="prev":cycle_quest(-1)
+			elif cmd=="next":cycle_quest(1)
 			elif cmd=="travel":travel(map_index)
 			elif cmd=="home":travel(0,true)
 			elif cmd=="advance":confirm_item()

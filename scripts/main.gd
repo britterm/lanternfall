@@ -34,6 +34,7 @@ func _input(event):
 func _process(delta):
 	delta=minf(delta,.07)
 	time+=delta
+	sfx.update_music(depth,mode in ["pause","talk","map","journal","dead","debug","controls"],delta)
 	notice_for-=delta
 	if mode=="":
 		# Keep attack windows, wall collisions and the fire front stable on slow frames.

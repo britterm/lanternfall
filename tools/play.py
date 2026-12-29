@@ -1,4 +1,4 @@
-"""Launch an exported Emberward build on the loopback interface."""
+"""Launch an exported Lanternfall build on the loopback interface."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -19,11 +19,11 @@ def main():
     except OSError:
         # Reuse a running copy instead of serving the folder twice.
         with urlopen(home, timeout=2) as page:
-            if b"<title>Emberward</title>" not in page.read(20000):
+            if b"<title>Lanternfall</title>" not in page.read(20000):
                 sys.exit("Port 8094 is in use by another application.")
         if "--check" not in sys.argv:
             webbrowser.open(target)
-        print("Emberward is already running at", home)
+        print("Lanternfall is already running at", home)
         return
     with server:
         if "--check" in sys.argv:

@@ -1,786 +1,595 @@
-"""Draw Emberward's original pixel sprites, floor and masonry from source primitives."""
-from PIL import Image, ImageDraw, ImageColor
-import random, math
-from math import sin,cos,pi
-random.seed(83)
-r=random.randrange
-pick=random.choice
-def rgb(c):
-    return ImageColor.getrgb('#'+c) if isinstance(c,str) else c
-def tint(c,v):
-    return tuple(min(255,max(0,int(i*v))) for i in rgb(c))
-def canvas(w,h,c=None):
-    global im,d
-    im=Image.new('RGBA',(w,h),rgb(c) if c else (0,0,0,0))
-    d=ImageDraw.Draw(im)
-def box(x,y,w,h,c):
-    d.rectangle((x,y,x+w-1,y+h-1),rgb(c))
-def oval(x,y,w,h,c):
-    d.ellipse((x-w,y-h,x+w,y+h),rgb(c))
-def line(a,b,c,w=1):d.line((a,b),rgb(c),w)
-def poly(ps,c):d.polygon(ps,rgb(c))
-def dot(x,y,c):d.point((x,y),rgb(c))
-def stroke(ps,c,w=1):d.line(ps,rgb(c),w)
-def gem(x,y,w,h,c):poly([(x-w,y),(x,y-h),(x+w,y),(x,y+h)],c)
-def pixelgrid(rows,pal,x=0,y=0,scale=1):
-    for j,row in enumerate(rows.split()):
-        for i,k in enumerate(row):
-            if k in pal:box(x+i*scale,y+j*scale,scale,scale,pal[k])
-atlas=Image.new('RGBA',(1024,1024))
-ax=ay=ah=0
-rects={}
-def sprite(key):
-    global ax,ay,ah
-    if ax+im.width>1024:ax=0;ay+=ah+2;ah=0
-    atlas.paste(im,(ax,ay))
-    rects[key]=(ax,ay,im.width,im.height)
-    ax+=im.width+2;ah=max(ah,im.height)
-ink='0d0d1b'; coal='181629';deep='272339';slate='444460';light='757997'
-gold='db8b39';honey='ffcc66';pale='fff1a6';rust='8c4832';red='da3e35'
-teal='26b6b1';mint='83f5dc';sea='24607a'
-def metal(x,y,w,h,col,hi,lo):
-    box(x,y,w,h,lo);box(x,y,w-1,h-1,col);box(x,y,w-1,1,hi)
-def chip(x,y,col):
-    box(x,y,3,2,tint(col,.55));box(x,y,2,1,col)
-def vine(x,y,n):
-    for j in range(n):
-        if not r(5):x+=pick([-1,1])
-        dot(x,y+j,'202839')
-        if j%3==0:
-            a=pick([1,-1]); col=pick(['41755e','285253','40605a','32464b'])
-            poly([(x,y+j),(x+4*a,y+j-1),(x+a,y+j+3)],col);dot(x+a,y+j,tint(col,1.4))
-def stone(x,y,w,h,c):
-    box(x,y,w,h,ink)
-    box(x+1,y+1,w-2,h-1,tint(c,.65))
-    box(x+1,y+1,w-2,h-2,c)
-    box(x+2,y+1,w-4,1,tint(c,1.36))
-    box(x+1,y+2,1,h-4,tint(c,1.19))
-    for i in range(w*h//22):
-        a=x+r(2,w-2);b=y+r(2,h-1)
-        box(a,b,r(1,3),1,tint(c,pick([.8,1.12,.92])))
-    if r(2):box(x+w-3,y+1,2,1,tint(c,.7))
-def pillar(x,y,h):
-    for i in range(0,h,9):stone(x-8,y-i-10,17,10,pick([slate,'41415e','393851']))
-    for dy,w,hh in [(0,23,6),(-5,19,5),(-h,21,6),(-h-5,25,6)]:
-        stone(x-w//2,y+dy-hh,w,hh,'595976')
-    for a in [-6,5]:box(x+a,y-h,2,h-10,'2b2b44')
-def flag(x,y,col):
-    def body(w,h,col):
-        poly([(x-w,y),(x+w,y),(x+w,y+h),(x,y+h+8),(x-w,y+h)],col)
-    body(13,37,ink);body(12,36,rust);body(11,35,honey);body(10,34,col)
-    for a in [-8,7]:
-        box(x+a,y+2,2,31,tint(col,.67));box(x+a,y+30,2,4,gold)
-    for i in range(5):
-        box(x+r(-6,6),y+2,1,r(1,24),tint(col,1.16))
-    gem(x,y+21,6,11,gold);gem(x,y+20,5,10,honey);gem(x,y+20,4,7,col)
-    gem(x,y+20,2,4,pale)
-    for a in [-1,1]:
-        line((x+a*6,y+14),(x+a*4,y+16),honey)
-        box(x+a*6,y+23,1,2,honey)
-    metal(x-16,y,33,3,gold,honey,rust)
-    for a in [-16,16]:oval(x+a,y+1,2,2,rust);gem(x+a,y,2,2,honey)
-def arch(opened,lock=False,shop=False,boss=False):
-    canvas(76,78)
-    x=38;y=36
-    for w,c in [(35,ink),(33,'292535'),(30,slate),(25,ink),(22,'150f1a')]:
-        oval(x,y,w,w,c);box(x-w,y,w*2+1,35,c)
-    for a in [-1,1]:
-        for i in range(4):stone(x+a*29-6,35+i*9,13,10,pick(['55506b','595775','68657d']))
-        stone(x+a*29-8,33,17,6,light)
-        stone(x+a*29-8,66,17,7,slate)
-    for i in range(13):
-        ang=pi/13
-        def p(j,r):return (round(x-r*cos(j*ang)),round(y-r*sin(j*ang)))
-        c=pick(['514f6a','5c5e76','646580','706d83'])
-        if i==6:c='91839a'
-        poly([p(i,22),p(i,34),p(i+1,34),p(i+1,22)],ink)
-        poly([p(i+.07,24),p(i+.07,33),p(i+.94,33),p(i+.94,24)],c)
-        line(p(i+.16,32),p(i+.88,32),tint(c,1.38),2)
-        line(p(i+.1,26),p(i+.1,32),tint(c,1.18))
-        dot(*p(i+.6,27),tint(c,.8))
-    gem(x,8,6,8,ink);gem(x,8,5,7,rust);gem(x,7,4,6,honey);gem(x,7,2,4,red if boss else teal);dot(x,5,pale)
-    if opened:
-        for i in range(6):
-            c=['251a24','492832','773b2d','a5552e','e48634','ffc358'][i] if shop else ['131323','181626','1c1c33','252544','343753','595976'][i]
-            box(x-21,41+i*5,43,29-i*5,c)
-            box(x-20,40+i*5,41,1,tint(c,1.45))
-        if shop:
-            for a in [-1,1]:
-                for h in range(4):box(x+a*20,33+h*8,2,7,'ae5836')
+"""Rebuild Lanternfall's original game artwork and Godot atlas coordinates."""
+from pixel import *
+import pixel as src
+
+random.seed(917)
+
+def rock(x,y,w,h,c):
+    hull=[(x-w,y+1),(x-w*2//3,y-h*2//3),(x-w//4,y-h),(x+w//2,y-h+2),(x+w,y-2),(x+w-2,y+3),(x+1,y+6),(x-w+2,y+4)]
+    poly(hull,ink)
+    poly([(x-w+1,y),(x-w*2//3,y-h*2//3),(x-w//4,y-h+1),(x+w//2,y-h+3),(x+w-1,y-1),(x+1,y+5),(x-w+3,y+3)],tint(c,.6))
+    poly([(x+1,y+4),(x+2,y-h//2),(x+w//2,y-h+3),(x+w-1,y-2)],tint(c,.82))
+    poly(hull[1:4]+[(x+2,y-h//2),(x-w*2//3,y-3)],c)
+    stroke(hull[1:4],tint(c,1.38))
+    line((x+1,y-h//2),(x+w//2,y-h+4),tint(c,1.16))
+
+def crystal(x,y,h,c,hi):
+    poly([(x-5,y-1),(x-4,y-h+5),(x,y-h),(x+4,y-h+6),(x+4,y-1),(x,y+2)],tint(c,.54))
+    poly([(x-4,y-2),(x-3,y-h+5),(x,y-h),(x,y+1)],c)
+    poly([(x-3,y-h+5),(x,y-h),(x+3,y-h+6),(x,y-h+8)],hi)
+    line((x-3,y-h+6),(x-3,y-4),hi)
+
+def branch(points,width,c):
+    for off,k,w in [(1,ink,width+2),(0,tint(c,.56),width),(-2,c,width-4),(-4,tint(c,1.36),2)]:
+        pts=[(x,y+off) for x,y in points]
+        stroke(pts,k,w)
+        for x,y in pts[1:-1]:oval(x,y,w//2,w//2,k)
+    stroke([(x,y-1) for x,y in points],'4a302d')
+
+def plant(x,y,kind):
+    if kind=='shrooms':
+        for dx,dy,w,c in [(-8,1,5,'fc6345'),(3,-6,8,'c43b4c'),(10,2,4,'f99240')]:
+            box(x+dx-1,y+dy-6,3,8,'f6ca8a')
+            oval(x+dx,y+dy-6,w,w//2+1,'672441')
+            oval(x+dx,y+dy-8,w,w//2,c)
+            box(x+dx-2,y+dy-10,3,2,pale);dot(x+dx+2,y+dy-8,pale)
     else:
-        for i in range(10):
-            a=i*4-20;top=int(36-math.sqrt(20**2-(a+2)**2))
-            col=pick(['743a2e','87452e','66322e','87432e'])
-            if boss:col='582238'
-            box(x+a,top,4,69-top,'301d28');box(x+a,top+1,3,68-top,col)
-            box(x+a,top+2,1,65-top,tint(col,1.4))
-            box(x+a+2,top+6,1,r(4,15),tint(col,.7))
-        for a in [-1,1]:
-            for j in [34,57]:
-                u=x-21 if a<0 else x+4
-                box(u,j-1,18,7,ink);metal(u,j,18,4,slate,light,coal)
-                for b in [2,13]:box(u+b,j+1,2,2,gold);dot(u+b,j+1,honey)
-        box(x-1,17,2,52,ink)
-        if lock:
-            for a in [-1,1]:
-                for i in range(6):
-                    u=x+a*(20-i*4);v=38+i*2
-                    oval(u,v,4,3,ink);oval(u,v,3,2,'aaa6a4');oval(u,v,2,1,deep);dot(u,v-2,'fff3cd')
-            for w,c in [(7,ink),(5,honey),(3,ink)]:oval(x,41,w,w,c)
-            box(x-9,42,19,17,ink);metal(x-8,43,17,14,gold,pale,rust);box(x-6,44,13,10,honey)
-            oval(x,48,2,2,ink);box(x-1,49,3,4,ink)
-        else:
-            for a in [-1,1]:
-                oval(x+5*a,47,4,5,ink);oval(x+5*a,47,3,4,gold);oval(x+5*a,47,2,3,coal)
-                box(x+5*a-1,42,3,3,honey)
-    for i in range(2):stone(14-i*4,69+i*4,49+i*8,5,'5f5870')
-for key,args in [('north',(False,True)),('south',(False,)),('open',(True,)),('lit',(True,False,True)),('gate',(False,False,False,True))]:
-    arch(*args);sprite(key)
-def plate(key,x,y):
-    ax,ay,w,h=rects[key];im.alpha_composite(atlas.crop((ax,ay,ax+w,ay+h)),(x-w//2,y-h))
-def flagstone(x,y,w,h,c):
-    gem(x,y,w,h,'181727')
-    gem(x,y,w-2,h-1,tint(c,.72))
-    gem(x,y-1,w-3,h-2,c)
-    stroke([(x-w+3,y-1),(x,y-h+1),(x+w-4,y-2)],tint(c,1.24))
-    for i in range(w*h//24):
-        u=r(-w+2,w-1);v=r(-h+1,h)
-        if abs(u/w)+abs(v/h)<.72:box(x+u,y+v,r(1,4),1,tint(c,pick([.85,.94,1.11])))
-    if not r(5):stroke([(x+3,y-h+3),(x-1,y-4),(x+2,y-2),(x-1,y)],tint(c,.66))
-def disc(x,y,rad,palette):
-    for i,col in palette:oval(x,y,rad-i,(rad-i)//2,col)
-def dial(cx,cy,rad):
-    disc(cx,cy+3,rad,[(0,ink),(2,slate)])
-    disc(cx,cy,rad,[(0,ink),(2,'837379'),(4,'45445c'),(8,coal),(10,rust),(11,honey),(12,'173346'),(17,'226072'),(19,gold),(20,coal),(22,'35334e')])
-    for i in range(64):
-        a=i*pi/32
-        def ray(b,s):return round(cx+cos(b)*s),round(cy+sin(b)*s*.5)
-        line(ray(a,rad-2),ray(a,rad-9),coal)
-        if i%2==0:gem(*ray(a,rad-15),2 if i%4 else 4,1 if i%4 else 2,teal if i%4 else honey)
-    for i in range(16):
-        a=i*pi/8
-        line(ray(a,6),ray(a,rad-23),deep)
-        if i%2:continue
-        pt=ray(a,rad-(13 if i%4==0 else 26))
-        poly([(cx,cy),ray(a-.65,14),pt,ray(a+.65,14)],'936045')
-        poly([(cx,cy),ray(a-.65,14),pt],'e1a65d')
-    disc(cx,cy,12,[(0,coal),(2,gold),(3,'15485d'),(6,teal)])
-def chamber(arena=False):
-    canvas(640,360,'080916')
-    cx=320;cy=191;rx=236;ry=116
-    for i in range(500):
-        x=r(640);y=r(360);col=pick(['0d0d1e','0d0d1e','111126'])
-        gem(x,y,r(3,30),r(3,24),col)
-    for i in range(72):
-        x=cx+round(265*cos(i*pi/36));y=cy+round(135*sin(i*pi/36))
-        for j in range(r(2,7)):stone(x+r(-30,30),y+r(-60,38),r(10,24),r(7,13),'19192b')
-    def ring(back):
-        n=40
-        def p(t,offset,z):
-            a=(t/n+(1 if back else 0))*pi
-            return round(cx+(rx+offset)*cos(a)),round(cy+(ry+offset*.5)*sin(a)-z)
-        for row in range(6 if back else 3):
-            z=row*9 if back else row*9-22
-            for i in range(-1,n+1):
-                u=max(0,i+row%2*.5);v=min(n,i+1+row%2*.5)
-                if u>=v:continue
-                k=0 if back else 22
-                col=pick(['393854','43415a','393650','3a3851','444562','48455e'])
-                col=tint(col,(.75+row*.065) if back else .58)
-                poly([p(u,k,z),p(v,k,z),p(v,k,z+9),p(u,k,z+9)],ink)
-                poly([p(u+.042,k,z+2),p(v-.035,k,z+2),p(v-.035,k,z+8),p(u+.042,k,z+8)],col)
-                line(p(u+.075,k,z+8),p(v-.054,k,z+8),tint(col,1.45))
-                for j in range(6):box(*p(random.uniform(u,v),k,z+r(2,7)),r(1,3),1,tint(col,pick([.84,1.14])))
-        z=54 if back else 6
-        for i in range(n):
-            a=i+.04;b=i+.96;col=pick(['5e5c78','575673','64647d','61617c'])
-            poly([p(i,0,z),p(i+1,0,z),p(i+1,23,z),p(i,23,z)],ink)
-            poly([p(a,1,z),p(b,1,z),p(b,21,z),p(a,21,z)],col)
-            line(p(a,1,z),p(b,1,z),tint(col,1.48))
-            line(p(a,20,z),p(b,20,z),tint(col,.8))
-            for j in range(5):box(*p(random.uniform(a,b),r(3,19),z),2,1,tint(col,pick([.75,1.1])))
-    ring(True)
-    bg=im
-    canvas(640,360,'12111f')
-    for j in range(-12,13):
-        for i in range(-7,8):
-            c=pick(['393853','33344d','3c3e58','424059','39394f','38374c','44405b','383950'])
-            flagstone(cx+44*i+(j%2)*22,cy+j*11,22,11,c)
-    for i in range(440):
-        x=r(640);y=r(360);col=pick([slate,deep,'202038'])
-        chip(x,y,col)
-    for k,c in [(222,'211e32'),(219,'645569'),(212,'212035'),(208,'453c53')]:d.ellipse((cx-k,cy-k//2,cx+k,cy+k//2),outline=rgb(c),width=1)
-    if not arena:
-        for s in (-1,1):
-            # Worn runners to the gates
-            def mat(w,h,c):
-                poly([(cx-w,cy),(cx+w,cy),(cx+w+h//7,cy+s*h),(cx-w-h//7,cy+s*h)],c)
-            mat(21,119,coal);mat(19,119,'803244');mat(17,119,'d18a54');mat(15,119,'6c293d');mat(12,119,'883142')
-            for u in range(47,114,11):
-                gem(cx,cy+u*s,9,5,'ae5150');gem(cx,cy+u*s,6,4,'702944')
-                for a in [-1,1]:gem(cx+a*(12+u//7),cy+u*s,3,2,'ca7f4d')
-            for j in range(120):
-                a=r(45,113);box(cx+r(-17,17),cy+s*a,r(1,4),1,pick(['6c293d','9f4245']))
-    dial(cx,cy,80 if not arena else 122)
-    mask=Image.new('L',im.size,0);ImageDraw.Draw(mask).ellipse((cx-rx,cy-ry,cx+rx,cy+ry),fill=255)
-    bg.paste(im,(0,0),mask)
-    select(bg)
-    for a in [-1,1]:
-        for x in [66,148,211]:
-            y=cy-round(ry*math.sqrt(1-(x/rx)**2))
-            pillar(cx+x*a,y+4,54)
-        for x in [105,181]:
-            y=cy-round(ry*math.sqrt(1-(x/rx)**2))
-            flag(cx+x*a,y-53,'197081' if not arena else '8d3042')
-        for x in [35,48,138,165,194,220]:
-            y=cy-round(ry*math.sqrt(1-(x/rx)**2))
-            for j in range(4):vine(cx+x*a+r(-5,6),y-57,r(8,29))
-        for i in range(26):
-            p=random.uniform(-1.15,1.24)
-            x=cx+round(a*cos(p)*r(191,232));y=cy+round(sin(p)*r(96,115))
-            for j in range(4):chip(x+r(-4,4),y+r(-2,3),pick([slate,deep,light]))
-    room=im
-    canvas(640,360)
-    ring(False)
-    for a in [-1,1]:
-        for x in [80,167,222]:
-            y=cy+round(ry*math.sqrt(1-(x/rx)**2))
-            pillar(cx+x*a,y+23,34)
-        for i in range(12):
-            x=r(45,220);y=cy+round(ry*math.sqrt(1-(x/rx)**2))
-            for j in range(3):vine(cx+x*a+r(-5,6),y-4,r(9,36))
-    base='art/'+('arena' if arena else 'hall')
-    room.save(base+'.png')
-    im.save(base+'_front.png')
-def select(image):
-    global im,d
-    im=image;d=ImageDraw.Draw(im)
-chamber();chamber(True)
-def passage():
-    canvas(640,360,'090915')
-    for j in range(-2,36):
-        for i in range(-2,3):
-            flagstone(320+i*44+(j%2)*22,j*11,22,11,pick(['373950','42405c','393950','3f3e56']))
-    for a in [-1,1]:
-        for z,c in [(54,'222237'),(60,'1c182c'),(65,'0e0c18')]:
-            box(320+z if a>0 else 0,0,320-z,360,c)
-        for j in range(-1,33):
-            for t in range(3):
-                x=320+a*(67+t*15)
-                k=pick(['514f6a','5c5e76','646580','706d83'])
-                stone(x-8,12*j+t%2*6,16,13,tint(k,[1,.68,.42][t]))
-        for y in range(4,390,56):
-            x=320+a*70
-            pillar(x,y+12,18)
-            if y%3==0:
-                for j in range(7):vine(x+r(-11,12),y-6,r(7,28))
-    im.save('art/passage.png')
-passage()
-# Characters. The same skeleton carries the sword, cloak and lantern through each step.
-steel='93acc3';silver='d8e4e2'
-def knight(frame,facing,blade=0,armor=0):
-    canvas(38,40)
-    foot=[0,2,0,-2][frame];y=1 if frame%2==0 else 0
-    for a in [-1,1]:
-        fx=18+a*5;fy=35+a*foot
-        box(fx-4,30,8,fy-26,ink);metal(fx-3,31,6,fy-28,'475479',steel,deep)
-        box(fx-3,fy,7,4,ink);box(fx-2,fy,5,2,'6c7990');box(fx-2,fy,3,1,silver)
-    pal={'x':ink,'o':coal,'n':'44476b','s':'7685a0','p':'abbdd0','w':'eef6f5','t':'1b606f','c':'26b8bb','l':'73f3dd','d':'962f38','r':'ed4a39','h':'ff9650','y':honey,'a':gold,'b':rust}
-    if armor==1:pal.update(n='273454',s='4b6588',p='83a2b8',w='cfefff',y='a9fff5')
-    if armor==2:pal.update(n='833b2d',s='c17536',p='ffbd67',w='fff2ae',y='fefcdf')
-    pixelgrid('''
-    ..........xxxxxx........
-    .......xxxrrrrhrxx......
-    ....xxxdrrhhrrrrdrx.....
-    ...xdrhrrrddxxxxrdrx....
-    ..xrhrrddxxoyyoxxddx....
-    .xrrdxxxxnnsyyssnxxx....
-    .xrdxxnssppsyypppsnx....
-    xddxxnsspwpsyypppssnx...
-    xdx.xnspwwpsyypppssnx...
-    xx.xnnspwppsyyppppssnx..
-    ...xnssppppsyysspsssnx..
-    ..xnsppwwwwpyyppppppssx.
-    ..xnspppssssaasssssspox.
-    ..xnnnnnnnnsyyssnnnnnnx.
-    ...xsnnoxxxxbbxxxxoonsx.
-    ...xpsnoxxylxxoxylxxnpx.
-    ...xpsnoxxylxxxxylxxnpx.
-    ...xpsnoxxxxxxsxxxxonpx.
-    ...xnssnoooonpsnooonsnx.
-    ....xnsppssnpspnssspnx..
-    ...xxttnnpsssssssnnttx..
-    .xxcllccttttttttttcclx..
-    xctttcclllllllllllccctx.
-    xtcxxxxttcccccccccttxxx.
-    xx.xpppnxxtttttttxxnpppx
-    ..xpwpssxsspppppssxspwpx
-    ..xnssnoxnsssssssnxnsnsx
-    ...xnnnxonssppsssnoxnnx.
-    ....xx.xbbbbayabbbbx.x..
-    .......xbbbbyyybbbbx....
-    ......xtttnnabaonnttx...
-    ......xcttxnnonnnxtcx...
-    ......xxxx.xxxxx.xxxx...
-    ''',pal,6,y)
-    if facing:
-        box(12,y+13,14,6,'697a95');box(13,y+13,11,4,steel);box(17,y+13,2,5,gold)
-        box(13,y+24,11,9,'1b606f');box(15,y+24,7,8,'24919c')
-        gem(18,y+28,3,3,honey);gem(18,y+28,1,2,teal)
-    # The lantern
-    x=7;y=31+y
-    oval(x,y-3,3,4,ink);box(x-4,y-3,9,10,ink)
-    metal(x-3,y-3,7,8,gold,honey,rust);box(x-2,y,5,4,'ff9c1d');box(x-1,y,3,4,'fffad2')
-    box(x-4,y+5,9,1,honey)
-    # Blade
-    poly([(28,y+2),(29,y-5),(37,y-14),(37,y-8),(31,y+2)],ink)
-    poly([(29,y),(31,y-5),(36,y-11),(36,y-8),(31,y)],steel)
-    line((30,y-2),(36,y-11),silver);line((26,y-3),(33,y+1),ink,4);line((26,y-3),(33,y+1),honey,2)
-    box(27,y,4,4,ink);box(28,y,2,2,gold)
-    if blade==1:
-        line((28,y),(35,y-11),rust,3)
-        line((29,y),(36,y-11),gold)
-        poly([(28,y-13),(36,y-10),(37,y-13),(37,y-5),(33,y-6),(28,y-4),(26,y-8)],ink)
-        poly([(28,y-12),(36,y-9),(36,y-7),(32,y-7),(29,y-5),(27,y-8)],steel)
-        stroke([(28,y-11),(27,y-8),(29,y-5)],silver)
-        gem(33,y-9,2,2,teal)
-    if blade==2:
-        line((30,y-2),(36,y-11),gold,3)
-        line((30,y-2),(36,y-12),pale)
-        gem(30,y-2,2,2,mint)
-for a in range(2):
-    for frame in range(4):
-        knight(frame,a);sprite('hero'+str(a*4+frame))
-knight(0,0)
-icon=Image.new("RGBA",(48,48));icon.paste(im,(5,4));icon.resize((192,192),Image.Resampling.NEAREST).save("art/icon.png")
-def human(i,c,hi,hair,skin):
-    canvas(30,34)
-    pal={'x':ink,'n':deep,'s':skin,'p':tint(skin,1.19),'b':tint(skin,.65),'y':honey,'a':gold,'t':tint(c,.64),'c':c,'h':hi,'l':hair,'k':tint(hair,.63),'w':'f7e7c1'}
-    pixelgrid('''
-    .......xxxxxxxx....
-    .....xxlllllklkxx..
-    ....xllllllklklklx.
-    ...xklllllllllllkx.
-    ...xllllkklkllklklx
-    ..xkllkkppsllkskllx
-    ..xllkspppsskssskkx
-    ..xlkkppsssspissklx
-    ..xkksppssssspssskx
-    ..xkksxxssssssxxskx
-    ..xllsxxssssssxxblx
-    ..xklspssspbsssskkx
-    ..xklksssssssssbklx
-    ..xkkkbsssssssbbkkx
-    ...xxxttbbbbbttxxx.
-    ...xhhhhtttttthhhx.
-    ..xhcccchhyyhhccchx
-    .xhccctcctaatcctccx
-    .xhcctxcctyyccctxctx
-    .xtcttxcttccttcxxttx
-    .xxttxxttttttttxxttx
-    .xssbxxnaaayyaanxsbx
-    .xsbxxccctnnntccxxsx
-    ..xxxhccttnnntcccx..
-    ....xhccttnnntcctx..
-    ...xhccttnnnnntcctx.
-    ...xhhhaaayyaaahhhx.
-    ....xxxxxxxxxxxxxx..
-    .....xnnnx...xnnnx..
-    .....xxxxx...xxxxx..
-    '''.replace('i','s'),pal,4,4)
-    if i==0:
-        for w,h,col in [(11,10,ink),(10,9,c),(8,8,hi),(7,7,tint(c,.85))]:
-            d.pieslice([15-w,13-h,15+w,13+h],180,360,rgb(col))
-        gem(15,9,3,4,gold);gem(15,9,2,2,pale)
-        poly([(10,16),(14,19),(20,16),(19,21),(15,25),(11,22)],hair)
-        line((12,18),(15,22),silver)
-        box(6,11,2,10,hair);box(22,11,2,10,hair)
-        box(3,12,2,20,rust);gem(4,10,4,6,gold);gem(4,10,3,4,teal);gem(4,9,2,2,mint)
-    if i in [1,3,5]:
-        for j in range(4):oval(8+j%2,16+3*j,2,2,hair);dot(7,15+3*j,tint(hair,1.5))
-        box(7,25,4,2,gold)
-    if i==1:
-        box(8,9,15,2,rust);box(8,9,15,1,gold)
-        gem(17,9,2,3,honey)
-        for a in [6,22]:stone(a,20,6,6,'687994')
-        poly([(23,24),(29,23),(29,29),(25,32),(22,28)],ink)
-        gem(26,27,3,4,gold);gem(26,26,2,3,c)
-for i,cs in enumerate([('7356aa','b997e6',silver,'d69768'),('24806e','60c891','d55535','eca36a'),('a44434','eb7050','875346','d69768'),('3a80ad','65def4','f2b953','f6c58e'),('346477','63b5ad','d2b491','9f5e46'),('964052','d57e92','814534','dc9866')]):
-    human(i,*cs);sprite('npc'+str(i))
-# Creatures
-for i,(c,hi,e) in enumerate([('767893','dad5be','ff4845'),('177681','69e6da','ffdd6f'),('536d3b','b2d75b','ffe162'),('935335','f1b763','ff3b1f'),('512d63','986aa3','ff7989')]):
-    for a in range(2):
-        canvas(32,30)
-        pal={'x':ink,'d':tint(c,.54),'c':c,'h':hi,'g':e,'w':pale,'b':'8c3d3f','r':'d54b40'}
-        if i==0 or i==3:
-            pixelgrid('''
-            ......xxxxxxxxx......
-            ....xxchhhhccccxx....
-            ...xchhhhhhhhcccdx...
-            ...xhhhhhchhccccdx...
-            ..xchhhhhhhcccccddx..
-            ..xchhhhhhhhhcccddx..
-            ..xchhhchhhchhhcddx..
-            ..xchxxxxhcchxxxxdx..
-            ..xchxxggxchxggxxcx..
-            ..xchxxggxchxggxxcx..
-            ..xchhxxchxchcxxccx..
-            ...xxhhhcxxxhccdxx...
-            .....xhchhhhcchx.....
-            ....xxhxhxhxhxcxx....
-            ...xrrxxxxxxxxrrrx...
-            ...xbbbrrrrrrbbbbx...
-            ..xchccbbbbbbbcchcx..
-            .xhhcdxchhhhccxdchhx.
-            .xdcdxxdxxxxcdxxdcdx.
-            ..xhxxchhchhcccxhx...
-            .xcxcxxddddddxxxcx...
-            .xhchxdddbbdddxhcx...
-            ..xx..xxxxxxxx.xx....
-            ''',pal,4,2-a)
-            for u,b in [(10,1),(17,-1)]:box(u+a*b,24,5,5,ink);box(u+1+a*b,25,2,3,hi)
-            line((22,23),(30,12),steel,2);line((23,18),(27,21),gold,2)
-            if i==3:gem(15,6,5,6,rust);gem(15,6,3,4,honey)
-        elif i==1 or i==4:
-            y=a*3
-            for s in [-1,1]:
-                poly([(15,y+10),(15+s*14,3+a*14),(15+s*15,14+a*6),(15+s*8,y+18),(15,y+20)],ink)
-                poly([(15,y+11),(15+s*13,6+a*12),(15+s*13,13+a*6),(15+s*8,y+17),(15,y+18)],c)
-                line((15+s*13,6+a*12),(15+s*7,y+10),hi)
-            pixelgrid('''
-            ..xx.......xx..
-            .xhcxxxxxxxchx.
-            .xchhhhhhhhhcx.
-            .xdccchhhhccdx.
-            xdcxxxcccxxxcdx
-            xdxwggxcxgggwxx
-            xdcxggxdxggxcdx
-            .xdcxxcccxxcdx.
-            ..xddhxxxhddx..
-            ...xddhxhddx...
-            ....xxxxxxx....
-            ''',pal,8,9+y)
-        else:
-            for x in [9,21]:oval(x+a,26,4,3,ink);oval(x+a,26,3,2,rust)
-            oval(15,19,9,8,ink);oval(15,19,8,7,'c1865b')
-            for u in [10,17]:box(u,16,4,5,ink);box(u+1,17,2,2,e)
-            for w,h,k in [(15,13,ink),(14,12,c),(12,11,hi)]:
-                d.pieslice((15-w,16-h-a,15+w,16+h-a),180,360,rgb(k))
-            for u,v in [(9,10),(15,6),(23,12)]:oval(u,v-a,2,2,'f7f2ad')
-        sprite('mob%d%d'%(i,a))
-for i,(c,h,e) in enumerate([('514366','9180a2','59ffdf'),('2c735c','89c258','85ffbf'),('a3272a','fb5d24','ffdf49')]):
-    canvas(86,77)
-    for a in [-1,1]:
-        x=43+a*13
-        oval(x,69,11,7,ink);oval(x,68,9,5,c);box(x-6,65,9,2,h)
-        x=43+a*29
-        poly([(x-a*12,43),(x+a*8,39),(x+a*12,61),(x,70),(x-a*10,58)],ink)
+        for _ in range(11):
+            u=x+r(-11,12);v=y-r(3,17)
+            poly([(x,y),(u,v),(u+3,v+6)],pick(['3e9263','346f5a','589947','8da94c']))
+            if kind=='flowers' and r(2):
+                gem(u,v,3,2,pick(['f5c955','f794be','fff2b6']));dot(u,v,rust)
+
+def ground(c):
+    gem(44,22,44,22,c)
+    for _ in range(240):
+        x=r(1,86);y=r(1,43)
+        if abs(x-44)+2*abs(y-22)>39:continue
+        box(x,y,r(1,5),r(1,3),tint(c,random.uniform(.76,1.23)))
+
+for v in range(8):
+    canvas(88,44)
+    ground('514965')
+    for _ in range(13):
+        x=r(24,66);y=r(13,32)
+        chip(x,y,pick(['77708a','393548','655874']))
+    if v%2:stroke([(21,16),(39,21),(36,24),(46,24),(54,32)],'383345')
+    sprite('floor0'+str(v))
+    canvas(88,72)
+    gem(44,50,44,22,'151626');gem(44,30,44,22,'28263e')
+    for x,y in [(44,19),(23,30),(62,31),(15,46),(74,46),(42,40),(29,54),(59,55),(44,61)]:
+        rock(x,y,r(13,20),r(11,21),pick(['5e5682','544b73','49425f','484966']))
+    if v in [1,4]:
+        for a in range(-1,2):crystal(45+a*7,28+abs(a)*4,25-abs(a)*9,'9369ff','eda4fa')
+    sprite('wall0'+str(v))
+    canvas(88,44)
+    ground('514332')
+    for _ in range(24):
+        x=r(20,68);y=r(13,31)
+        gem(x,y,r(1,5),2,pick(['485839','393929','705636','476546']))
+    sprite('floor2'+str(v))
+    canvas(88,74)
+    gem(44,52,44,22,'181e21')
+    gem(44,34,44,22,'2b2825')
+    for k in range(6):
+        a=[]
+        for j in range(6):
+            x=9+j*14
+            y=33+round((x-44)*(.46 if k%2 else -.46))+r(-6,7)+k*2
+            a.append((x,y))
+        branch(a,r(9,16),pick(['825038','764233','8c6139','654333']))
+    for k in range(9):
+        x=r(12,76);y=r(15,41)
+        for _ in range(5):
+            gem(x+r(-4,4),y+r(-2,3),3,2,pick(['416631','749b3b','3a6f49']))
+        if r(2):vine(x,y,r(7,22))
+    if v%3==0:plant(39,36,'shrooms')
+    sprite('wall2'+str(v))
+    canvas(88,44)
+    gem(44,22,44,22,'185061')
+    for _ in range(51):
+        x=r(12,74);y=r(3,41)
+        if abs(x-44)+2*abs(y-22)<34:box(x,y,r(2,11),1,pick(['246d82','298a92','174254','419caa']))
+    sprite('river'+str(v))
+    canvas(88,44)
+    gem(44,22,44,22,'100c20')
+    for i in range(10):dot(r(23,67),r(11,33),pick(['282039','362750']))
+    sprite('chasm'+str(v))
+
+canvas(88,44)
+for j in range(8):
+    def pt(i,k):return (44+round((i-k)*5.5),round((i+k)*2.75))
+    poly([pt(j,0),pt(j+1,0),pt(j+1,8),pt(j,8)],pick(['975638','794534','88523b']))
+    line(pt(j,0),pt(j,8),coal)
+    line(pt(j,1),pt(j,7),'cf8e4e')
+for a in [1,7]:
+    line(pt(0,a),pt(7,a),'472636',3)
+    line(pt(0,a),pt(7,a),'d99f58')
+sprite("bridge")
+canvas(88,44)
+gem(44,22,44,22,'67243c')
+gem(44,22,17,9,gold);gem(44,22,14,8,'88374c');gem(44,22,7,4,honey)
+for i in [3,7]:
+    line((i,22+i//2),(44+i,i//2),'e8ae67')
+    line((44-i,44-i//2),(88-i,22-i//2),'e8ae67')
+sprite("runner")
+
+for kind in ['shards','stalagmite','geode','bones','shrooms','fern','flowers','boulder','stump','rubble','pillar','urn','throne','books','banner','rack','bed','candles','bench','table','feast']:
+    canvas(48,54)
+    x=24;y=47
+    if kind in ['fern','flowers','shrooms']:plant(x,y,kind)
+    elif kind in ['shards','geode','stalagmite']:
+        for a in [-1,1,0]:
+            if kind=='stalagmite':rock(x+a*7,y,7,29-abs(a)*14,slate)
+            else:crystal(x+a*7,y-3,26-abs(a)*11,'bd78fa' if kind=='geode' else teal,'9ffdfb')
+    elif kind=='bones':
+        for i in range(5):
+            u=x+r(-15,11);v=y+r(-7,3)
+            line((u,v),(u+8,v-4),'ccc5a2',2)
+            for j in [0,8]:oval(u+j,v-j//2,1,2,'fff2c4')
+        oval(x,y-8,7,6,'bcac89');oval(x-1,y-10,6,5,'f9e2af')
+        for a in [-1,1]:oval(x+3*a,y-8,2,2,coal)
+        box(x-3,y-4,6,3,'f1d19e');box(x,y-6,1,4,ink)
+    elif kind=='boulder':rock(x,y,20,22,'6a7368');plant(x-10,y,'fern')
+    elif kind=='stump':
+        metal(x-10,y-15,21,18,'5e3435',rust,ink)
+        oval(x,y-14,11,5,'cb8d4f');oval(x,y-14,8,3,rust);oval(x,y-14,6,2,'b37d49');vine(x-6,y-14,14)
+    elif kind=='rubble':
+        for _ in range(7):rock(x+r(-13,14),y-r(4),r(4,8),r(5,10),light)
+    elif kind=='pillar':pillar(x,y+2,35)
+    elif kind=='urn':
+        oval(x,y-10,10,13,rust);oval(x-2,y-12,7,10,'b95837')
+        for t in [8,12,22]:metal(x-8,y-t,17,3,gold,honey,rust)
+        oval(x,y-23,9,3,gold);oval(x,y-23,7,2,ink)
+    elif kind=='banner':flag(x,4,'7e263c')
+    elif kind=='throne':
+        metal(11,8,27,37,gold,pale,rust);metal(14,11,21,31,'97233b',red,coal)
+        gem(x,12,8,11,gold);gem(x,12,5,8,honey);gem(x,12,3,6,teal)
+        for u in [7,35]:
+            metal(u,27,7,22,gold,honey,rust);gem(u+3,28,5,6,honey)
+        metal(14,37,21,11,'ac3342','ed6f56',rust)
+        stone(5,48,39,6,light)
+    elif kind=='books':
+        metal(3,11,42,39,'522833','ce8753',ink)
         for j in range(3):
-            oval(x,58-j*6,9,7,c);oval(x,56-j*6,8,5,h);oval(x,57-j*6,8,5,c)
-        for j in range(3):gem(x+5*(j-1),63,2,6,gold)
-    for w,k in [(23,ink),(21,c),(17,h),(15,deep)]:
-        oval(43,46,w,w,k)
-    for a in [-1,1]:
-        for u,v in [(32,16),(22,8),(15,12)]:
-            x=43+a*u
-            poly([(x,v),(x-a*14,32),(x+4*a,38)],ink)
-            poly([(x,v+4),(x-a*10,32),(x+2*a,34)],gold if i==0 else h)
-        x=43+25*a
-        for w,k in [(16,ink),(14,gold),(12,c),(9,h)]:
-            oval(x,37,w,w-2,k)
-        gem(x,37,7,9,c);gem(x,37,3,6,e)
-        for j in range(3):line((43+16*a,48+j*5),(43,58+j*4),h,2)
-    for w,k in [(18,ink),(16,h),(14,c),(11,deep)]:
-        oval(43,29,w,w+1,k)
-    for a in [-1,1]:
-        stroke([(43,40),(43+a*14,29),(43+a*24,20),(43+a*25,7)],rust,5)
-        stroke([(43,36),(43+a*14,26),(43+a*23,19),(43+a*25,7)],honey,3)
-        line((43+a*9,29),(43+a*3,32),e,3)
-        line((43+a*15,26),(43+a*14,42),gold,3)
-    for y in [16,48]:
-        gem(43,y,9,12,ink);gem(43,y,8,10,gold);gem(43,y,6,8,c);gem(43,y,4,6,e);gem(42,y-1,2,3,pale)
-    if i==1:
-        for a in [-1,1]:
-            x=43+25*a
-            stroke([(x,27),(x+8*a,16),(x+8*a,7),(x+12*a,3)],'634434',4)
-            stroke([(x,26),(x+8*a,16),(x+8*a,7),(x+12*a,3)],'c99149',2)
-            line((x+a*8,16),(x+a*14,12),gold,2)
-            for j in range(11):
-                u=x+r(1,13)*a;v=r(12,45)
-                gem(u,v,4,3,pick(['417443','31825a','6a942e']))
-                line((u-2,v),(u,v-2),'bedc59')
-            for j in range(3):vine(x+r(-5,6),34,r(10,18))
-    if i==0:
-        box(31,21,25,4,'312942')
-        box(31,22,24,1,gold)
-        for j in [-2,-1,0,1,2]:
-            box(42+4*j,34,2,7,'a29db0')
-    sprite('boss%d'%i)
-for a in range(4):
-    canvas(18,26)
-    for i in range(7):
-        x=r(3,15);y=r(1,11)
-        poly([(x,y),(x-3,19),(x+2,21)],pick(['f04717','c3311a','ff8922']))
-    oval(9,18,6,6,'ff7021');oval(8,19,4,5,'ffda42')
-    gem(r(6,11),15,3,r(5,10),'ffda42');gem(8,20,3,6,'fffcbc')
-    sprite('flame'+str(a))
-canvas(18,25)
-# Diamond iron wall plate, rivets, bracket and a short resin torch.
-gem(9,17,8,8,ink);gem(9,16,7,7,steel);gem(9,16,6,6,slate)
-gem(9,17,4,5,deep)
-for x in [4,13]:box(x,16,2,2,gold);dot(x,16,pale)
-metal(6,5,7,15,rust,gold,coal)
-metal(4,14,11,4,slate,steel,ink)
-metal(1,1,16,5,slate,steel,ink)
-metal(3,5,13,4,rust,gold,ink)
-box(5,2,8,1,honey)
-sprite('sconce')
-for i in range(2):
-    canvas(34,30)
-    if i:metal(3,1,28,16,rust,gold,ink);box(5,4,23,10,coal)
+            for u in range(6,42,4):
+                v=r(6,11);metal(u,23+11*j-v,4,v,pick([sea,red,gold,'638a56','945270']),honey,coal)
+            box(5,23+j*11,37,2,rust)
+    elif kind=='rack':
+        for a in [-1,0,1]:
+            u=24+10*a
+            box(u-2,17,4,32,steel);gem(u,17,3,6,silver)
+            metal(u-5,34,11,3,gold,honey,rust)
+        for y in [26,45]:metal(5,y,39,5,rust,gold,ink)
+    elif kind=='candles':
+        for a in [-1,0,1]:
+            h=30-abs(a)*8;u=x+a*8
+            metal(u-2,y-h,6,h,'d49749',pale,rust)
+            gem(u,y-h-5,4,7,'ff802e');gem(u,y-h-4,2,5,pale)
     else:
-        oval(17,15,15,10,ink);metal(2,8,31,12,'bb5930',honey,rust)
-        for x in [4,26]:metal(x,8,4,12,gold,pale,rust)
-    box(1,15,32,14,ink);metal(2,16,30,12,'94402a',honey,rust)
-    box(3,19,28,2,'632931');box(3,23,27,1,'b3542b')
-    for x in [4,26]:metal(x,16,4,12,gold,honey,rust)
-    metal(13,15,8,8,gold,pale,rust);box(16,18,2,4,ink)
-    if i:oval(17,16,14,3,'2e2029');box(13,16,8,1,gold)
-    sprite('chest'+str(i))
-canvas(27,30)
-for x in range(2,25,4):metal(x,4,4,23,'844529','b76836','402134')
-for v in [7,20]:metal(1,v,25,4,slate,steel,coal)
-oval(13,5,12,5,rust);oval(13,4,12,4,gold);oval(13,4,10,3,'86492e')
-for u in [8,15,20]:box(u,2,1,5,'522a29')
-sprite('barrel')
-canvas(26,26)
-metal(0,0,26,26,'68342b',gold,ink);metal(3,3,20,20,'884631',rust,ink)
-for j in range(4):line((3+j,21),(21,3+j),gold if j==0 else 'af6137')
-for u in [1,21]:metal(u,1,4,23,'ad6034',gold,rust)
-sprite('crate')
-for i in range(2):
-    canvas(30,42)
-    for j in range(3):stone(1+3*j,36-5*j,28-6*j,6,slate)
-    gem(15,15,11,15,ink);gem(15,15,9,13,gold);gem(15,15,7,11,'265474' if i else '483958')
-    gem(15,15,5,9,mint if i else '70668c');gem(14,13,2,5,'f0ffda' if i else 'beb0ca')
-    sprite('seal'+str(i))
-for i,c in enumerate(['42405b','305062','3e514c','695954','234437']):
-    for v in range(5):
-        canvas(88,44)
-        for x,y in [(44,11),(22,22),(66,22),(44,33)]:
-            flagstone(x,y,22,11,tint(c,random.uniform(.88,1.14)))
-        if i==4:
-            # Soil, undergrowth and leaf litter break up the ruins' paving.
-            gem(44,22,44,22,'374536')
-            for k in range(185):
-                x=r(2,86);y=r(1,43)
-                if abs((x-44)/44)+abs((y-22)/22)<.96:
-                    col=pick(['495037','274537','55533c','454738','374534','2f4838'])
-                    box(x,y,r(1,5),r(1,3),col)
-            for t in range(12):
-                a=pick([-1,1]);x=44+a*r(1,38);y=22+pick([-1,1])*(20-abs(x-44)//2)
-                gem(x,y,5,3,'264235')
-                line((x+2,y),(x+4,y-4),'64843e')
-        if i>0:
-            for j in range(r(5,20)):
-                x=r(14,72);y=r(10,34)
-                if i==1:box(x,y,r(2,8),1,pick(['418184','5183a4','244967']))
-                else:
-                    u=pick(['266259','658139','799c63','4f6730'] if i!=3 else ['b78146','e8ad4e','8e4e34'])
-                    line((x,y),(x-2,y-2),u);line((x,y),(x+1,y-3),tint(u,.7))
-        sprite('floor%d%d'%(i,v))
-        if i==4:
-            canvas(88,98)
-            gem(44,76,44,22,'122926')
-            for _ in range(40):chip(r(9,78),r(70,86),'344c34')
-            for j in [-1,1,0]:
-                x=44+j*23;y=68+(15 if not j else 0)
-                box(x-4,y-25,9,29,'25162a');box(x-3,y-17,3,21,'533137')
-                h=r(40,65)
-                for k in range(5):
-                    w=22-k*3;u=y-13-k*h//6
-                    poly([(x-w,u),(x,u-w-6),(x+w,u),(x+5,u+4),(x-6,u+4)],'0c1825')
-                    col=pick(['163932','19453e','193b3d','174136'])
-                    poly([(x-w,u),(x,u-w-6),(x+w,u),(x+3,u-3),(x-6,u+1)],col)
-                    stroke([(x-w+1,u-2),(x-w//2,u-w//2-4),(x,u-w-5)],'357057',2)
-                    for _ in range(10):
-                        t=r(-w+3,w-2);line((x+t,u-5),(x+t+2,u-3),tint(col,1.36))
-            sprite('wall%d%d'%(i,v))
-            continue
-        canvas(88,64)
+        for u in [6,36]:metal(u,36,5,14,rust,gold,ink)
+        metal(2,31,44,10,'884333',honey,coal)
+        box(3,32,42,4,'c0763e')
+        if kind=='bed':
+            metal(4,23,40,14,'82414c',red,rust);metal(6,23,12,10,'efe0cd',pale,light)
+        elif kind=='table' or kind=='feast':
+            box(11,29,25,12,'993341');box(12,29,1,12,honey)
+            oval(24,29,10,4,steel);oval(24,28,8,3,'ecdcad')
+            if kind=='feast':oval(25,26,6,4,'af4622');box(28,23,7,2,pale)
+            else:box(35,17,5,13,'275749');box(36,13,3,8,'4c9663');box(35,21,5,5,honey)
+    sprite(kind)
+
+# New travelers wear local colors, with five different silhouettes.
+for i in range(25):
+    lv,role=divmod(i,5)
+    c=['376589','bc6a31','467c44','a83952','525296'][lv]
+    human(2 if role%2==0 else 3,c,tint(c,1.44),['b2673c','d9c3af','52405a','d49756','532a24'][role],pick(['eda776','cb875f','96573c']))
+    if role==0:
+        poly([(2,11),(8,2),(20,1),(28,12)],'214754');metal(2,10,26,3,c,honey,ink)
+        gem(18,5,2,5,honey);box(2,15,2,18,rust)
+    if role==1:box(7,21,14,10,'72442e');metal(8,20,12,9,rust,honey,ink);gem(14,24,3,3,pale)
+    if role==2:box(7,9,17,2,'6a3a46');box(8,9,12,1,red)
+    if role==3:
+        for u in [8,12,16,20]:oval(u,25,2,2,steel);oval(u,25,1,1,coal)
+    if role==4:gem(13,7,14,5,'693d39');metal(9,1,11,6,'874b36',gold,rust)
+    sprite('npc'+str(6+i))
+for i in range(3):
+    for j in range(2):knight(1,j,-1,i);sprite('unarmed%d%d'%(i,j))
+
+# Body plans shared by the small bestiary and their larger relatives.
+def eye(x,y,c,w=2):
+    oval(x,y,w+2,w+1,ink);gem(x,y,w,w,c);dot(x-1,y-1,pale)
+
+def skull(x,y,w):
+    oval(x,y,w,w,coal);oval(x,y-2,w-1,w-2,'bf9c7c')
+    oval(x-1,y-4,w-3,w-5,'f8e4ba')
+    for a in [-1,1]:
+        eye(x+a*(w//2),y,red,w//3)
+    gem(x,y+3,2,3,coal)
+    for j in range(-2,3):box(x+3*j-1,y+w-4,2,4,'e3cf9e')
+
+def beetle(x,y,k):
+    for a in [-1,1]:
+        for i in [-1,0,1]:
+            points=[(x+a*k,y+i*k),(x+a*(k*2+3),y+i*k-3),(x+a*(k*3-2),y+i*k+6)]
+            stroke(points,ink,5);stroke(points,gold,2)
+        oval(x+a*k//2,y,k,k+2,ink);oval(x+a*k//2,y-2,k-1,k,'51418d')
+        gem(x+a*k//2,y-5,k-2,k,'9971db')
+    oval(x,y+k,k,k-1,coal)
+    for a in [-1,1]:
+        eye(x+a*k//2,y+k-2,mint,k//3)
+        poly([(x+a*k,y+k),(x+a*(k+3),y+2*k),(x+a*2,y+2*k+2)],honey)
+
+def wolf(x,y,size,c):
+    for a in [-1,1]:
+        poly([(x+a*size,y-3),(x+a*size,y-size*2),(x,y-size//2)],ink)
+        poly([(x+a*(size-2),y-4),(x+a*(size-2),y-size*2+5),(x,y-size//2)],'c57472')
+    oval(x,y,size,size,ink);oval(x,y-2,size-1,size-2,c)
+    for a in [-1,1]:
+        for j in [0,1,2]:
+            poly([(x+a*size,y-5+j*4),(x+a*(size+6),y-2+j*5),(x,y+size)],c)
+        eye(x+a*size//2,y-2,honey,size//4)
+    gem(x,y+size//2,size//2,size//2,'d3ced1')
+    oval(x,y+size//2-2,3,2,ink)
+    for a in [-1,1]:gem(x+a*4,y+size-1,1,3,pale)
+
+for i in range(5,12):
+    for frame in range(2):
+        canvas(42,40)
+        x=21;y=22+frame
+        if i==5:beetle(x,21-frame*2,7)
+        elif i==7:
+            for a in [-1,1]:
+                oval(x+a*7,35,5,3,slate)
+                box(x+a*7-3,28,6,7,'474059')
+            wolf(x,y,10,'756889')
+        elif i==10:
+            for a in [-1,1]:
+                rock(x+6*a,33,6,10,slate);rock(x+13*a,y,7,13,'846650')
+            rock(x,y+4,10,18,'a88b70');rock(x,y-10,8,10,'98765a')
+            box(16,y-12,10,3,ink);box(18,y-11,7,1,red);gem(x,y,4,6,honey)
+        else:
+            c={6:'753ca0',8:'355a63',9:'be433b',11:'452471'}[i]
+            hi=tint(c,1.68)
+            poly([(10,37),(14,y-4),(26,y-4),(33,37)],ink)
+            poly([(12,35),(16,y),(25,y),(30,35)],c)
+            oval(x,y-5,11,12,c);oval(x,y-8,9,9,hi);oval(x,y-4,8,7,ink)
+            for a in [-1,1]:
+                gem(x+a*4,y-4,2,2,mint if i==6 else honey)
+                if i in [9,11]:
+                    poly([(x+a*5,y-14),(x+a*15,1),(x+a*10,y-6)],gold if i==9 else 'bb8ff8')
+                    for j in [-1,0,1]:gem(x+a*(15+j*2),y+8,1,5,silver)
+            if i==6:
+                gem(x,y-13,4,6,mint);box(6,10,2,28,rust);gem(7,10,5,7,'8e7add');gem(7,8,3,4,pale)
+            if i==8:
+                for j in range(3):line((8+3*j,2),(15+3*j,14),rust,2);gem(8+3*j,3,1,3,honey)
+        sprite('mob%d%d'%(i,frame))
+
+# Hand-designed silhouettes: iron jailer, walking oak, firebird, jewel scarab,
+# ossuary specter, carnivorous flower, living rose window, winter wolf.
+for i in range(8):
+    canvas(104,92)
+    if i==0:
         for a in [-1,1]:
-            def iso(t,h):return round(44+a*t),round(43-t*.5+h)
-            for row in range(2):
-                for col in range(-1,3):
-                    u=max(0,(col+row%2*.5)*16);b=min(44,(col+1+row%2*.5)*16);h=row*10
-                    if u>=b:continue
-                    k=tint(c,random.uniform(.9,1.1)*(.83 if a>0 else .66))
-                    poly([iso(u,h),iso(b,h),iso(b,h+10),iso(u,h+10)],ink)
-                    poly([iso(u+.5,h+1),iso(b-1,h+1),iso(b-1,h+8),iso(u+.5,h+8)],k)
-                    line(iso(u+1,h+1),iso(b-1,h+1),tint(k,1.6))
-                    for j in range(4):dot(*iso(random.uniform(u,b),h+r(2,9)),tint(k,.63))
-        for x,y in [(44,11),(22,22),(66,22),(44,33)]:
-            flagstone(x,y,22,11,tint(c,random.uniform(1.28,1.55)))
-        if i==0 and v==2:
-            for a in range(4):
-                x=45+r(-8,8);y=20+r(-6,9)
-                chip(x,y,'898497')
-            oval(42,17,5,4,'302737');oval(42,15,4,4,'ae9d89')
-            box(39,15,2,2,coal);box(43,15,2,2,coal);box(40,19,4,1,'b8ae99')
-        if i==1 and v==3:
-            for a in range(12):
-                x=r(19,35);y=43-(44-x)//2
-                box(x,y,2,r(9,29),pick(['2c898c','53bcbc','38748f','38738f']))
-                box(x,y,1,2,mint)
-        if i>=2:
-            for j in range(r(4,13)):
-                x=r(8,80);vine(x,40-abs(x-44)//2,r(7,24))
-        if i==2 and v in [1,2,3]:
+            x=52+a*16
+            for y in [79,70,62]:metal(x-11,y,22,10,slate,steel,ink)
+            metal(x-12,81,25,8,deep,light,ink)
+        metal(29,28,46,43,'373550',light,ink)
+        for a in [-1,1]:
+            x=52+a*30
+            for y in [49,55,61]:metal(x-9,y,18,10,slate,steel,ink)
+            metal(x-13,25,26,25,deep,gold,ink)
+            for j in [-1,0,1]:gem(x+j*8,25,3,8,steel)
+            metal(x-12,33,24,11,slate,steel,ink)
+            for j in [-7,0,7]:gem(x+j,38,2,2,gold)
+            for j in range(3):line((52+17*a,44+j*7),(52,52+j*6),light,3)
+        for w,c in [(18,ink),(16,light),(13,slate)]:oval(52,26,w,w+4,c)
+        metal(35,19,35,9,'151329',silver,ink)
+        for a in [-1,1]:line((52+12*a,22),(52+3*a,24),mint,2)
+        for u in range(-3,4):metal(51+u*4,30,3,10,steel,silver,deep)
+        gem(52,13,5,12,gold);gem(52,14,2,6,honey)
+        for j in range(10):
+            x=26+j*6;y=47+int(8*sin(j*pi/9))
+            oval(x,y,5,4,ink);oval(x,y,4,3,steel);oval(x,y,3,2,slate)
+        metal(43,54,19,16,gold,pale,rust);oval(52,60,3,3,ink);box(51,60,3,6,ink)
+    elif i==1:
+        for a in [-1,1]:
+            for j in range(3):
+                branch([(52,53),(52+a*(7+6*j),69),(52+a*(12+9*j),80),(52+a*(18+11*j),85)],11,'815338')
+            branch([(52,57),(52+a*25,40),(52+a*34,54),(52+a*42,68)],16,'664439')
+            branch([(52,42),(52+a*19,30),(52+a*31,17),(52+a*28,4)],12,'92582f')
+            stroke([(52+a*21,26),(52+a*41,17),(52+a*46,6)],honey,4)
+            stroke([(52+a*18,26),(52+a*15,8)],gold,4)
+            for _ in range(42):
+                x=52+a*r(13,45);y=r(28,51)
+                gem(x,y,7,5,pick(['285441','3c7e46','78a635']))
+                if r(9)==0:vine(x,y,22)
+            for j in range(3):gem(52+a*(37+4*j),70,2,8,'bdd68c')
+        for x in [43,54,63]:branch([(x-3,70),(x,49),(x-4,30)],13,'7c502f')
+        poly([(35,24),(52,31),(69,24),(63,46),(52,62),(41,46)],'442435')
+        for a in [-1,1]:
+            line((52+a*14,27),(52,52),gold,3)
+            line((52+a*10,34),(52+a*4,39),mint,4)
+        gem(52,24,6,11,honey);gem(52,23,4,7,teal)
+    elif i==2:
+        for a in [-1,1]:
+            for j in range(7):
+                x=52+a*(49-3*j);y=3+j*9
+                poly([(52,53),(x,y),(x-a*4,y+24),(52,68)],'a62432')
+                poly([(52,55),(x,y),(x-a*7,y+18)],'ff6732')
+                line((x,y),(x-a*8,y+21),honey,2)
+        for j in range(-2,3):
+            gem(52+j*7,69-abs(j)*4,8,22,'cf352c');gem(52+j*7,68-abs(j)*4,5,18,'ff8921')
+        oval(52,46,16,23,'8d1b38');gem(52,52,11,19,'ff7635');gem(52,51,6,13,pale)
+        for a in [-1,1]:
+            poly([(52,34),(52+a*8,3),(52+a*13,20),(52+a*23,13),(52+a*13,37)],'fc5030')
+            eye(52+a*7,30,pale,4)
+            gem(52+a*14,63,3,10,honey)
+        gem(52,34,6,12,honey);gem(52,19,4,12,pale)
+    elif i==3:
+        beetle(52,48,17)
+        for a in range(-2,3):crystal(52+a*10,38+abs(a)*4,36-abs(a)*6,'9f72ed',mint)
+    elif i==4:
+        for j in range(12):
+            a=j*pi/6;x=int(52+34*cos(a));y=int(42+32*sin(a))
+            line((52,45),(x,y),'96507b',5)
+            skull(x,y,8)
+        for a in [-1,1]:
+            for y in [58,64,70,76]:stroke([(52,y),(52+a*15,y-3),(52+a*20,y-8)],'deb88c',3)
+        skull(52,38,20)
+        gem(52,19,5,10,gold);gem(52,19,3,6,red)
+    elif i==5:
+        for a in [-1,1]:branch([(52,86),(52+a*37,64),(52+a*41,53),(52+a*29,32)],10,'417340')
+        for j in range(11):
+            a=j*2*pi/11
+            x=int(52+28*cos(a));y=int(42+27*sin(a))
+            oval(x,y,13,14,'8e2344');oval(x,y-4,11,10,'e84e6d')
+            gem(x,y-6,6,7,'fc8873')
+        oval(52,42,25,23,'411e39');oval(52,42,20,19,ink)
+        for a in [-1,1]:
+            for j in range(-2,3):gem(52+j*7,42+a*(15-abs(j)*3),3,7,pale)
+        eye(52,41,mint,5)
+    elif i==6:
+        for a in [-1,1]:
+            poly([(52,39),(52+40*a,83),(52,72)],'862944')
+            for x in range(3):
+                gem(52+a*(34+x*4),51+x*6,6,18,steel)
+                gem(52+a*(34+x*4),51+x*6,4,13,slate)
+        for w,c in [(36,ink),(34,gold),(32,deep)]:oval(52,39,w,w,c)
+        for j in range(16):
+            a=j*pi/8
+            def at(l,t):return int(52+cos(t)*l),int(39+sin(t)*l)
+            poly([at(8,a),at(22,a-.16),at(31,a),at(22,a+.16)],['4aaabc','d54c53','b689d6','f49643'][j%4])
+            gem(*at(24,a),2,3,pale)
+        oval(52,39,13,15,ink);metal(42,29,20,21,slate,steel,deep)
+        box(43,35,18,4,ink);box(45,36,14,2,honey);box(51,39,3,12,gold)
+        gem(52,24,4,9,gold)
+    elif i==7:
+        for a in [-1,1]:
             for j in range(4):
-                x=r(33,64)
-                points=[(x,12),(x-11,25),(x-6,36),(x-10,48),(x-9,57)]
-                stroke(points,'362934',5)
-                stroke(points,'805236',3)
-                stroke(points,'b48756')
-                vine(x-6,29,r(20,32))
-        if i==3 and v!=0:
-            for j in range(28):
-                x=r(20,71);y=r(14,28)
-                gem(x,y,3,2,pick(['bd723c','935243','d78e38','ae6336']))
-                dot(x-1,y-1,honey)
-        if v==0 or i==1 and v==2:
-            for j in [-1,0,1]:
-                x=44+j*6;y=26+abs(j)*5
-                gem(x,y,6,12,deep);gem(x,y-2,5,11,sea);gem(x,y-3,3,9,teal);line((x-2,y-8),(x-2,y+2),mint)
-        sprite('wall%d%d'%(i,v))
-# Crisp symbols used in the heads-up display
-icons={'heart':'''..xxx...xxx..
-.xhhhx.xrrrx.
-xhwhrhrrrrrdx
-xhhrrrrrrrrdx
-xhrrrrrrrrrdx
-.xrrrrrrrrdx.
-..xrrrrrrdx..
-...xrrrrdx...
-....xrrdx....
-.....xdx.....
-......x......''','coin':'''....xxxxx....
-..xxyyyyaax..
-.xypwwyyyaax.
-.xywyayyyabx.
-xyyyyaayyyabx
-xyyyyaayyyabx
-xyyyyaayyyabx
-.xyayaayyaax.
-.xayyayyaabx.
-..xxaaaabxx..
-....xxxxx....''','potion':'''....xxxxx....
-....xyyax....
-....xpppx....
-...xswwpsx...
-..xswssppsx..
-.xswrrrrrdxx.
-.xwhrhrrrrdx.
-.xshrrrrrrdx.
-.xsrrrrrrrdx.
-..xdddddddx..
-...xxxxxxx...''','ore':'''......xx.....
-....xxmmxx...
-...xmwmmtxx..
-..xmwmmtxtx..
-..xmmmtxmtx..
-.xmtmtxmmttx.
-.xmttxmtttx..
-.xstxmtttx...
-..xstttxx....
-...xxxx......''','map':'''....xx....xx.
-..xxpyxx.xxpx
-xxwppyyyxppyx
-xpyypyaayppyx
-xpyryyyypypax
-xprpryyryypax
-xpyyrprypypax
-xpyypryypppax
-xppppyyyyppax
-xyyxppyyypaxx
-xxx.xxyaaxx..
-......xxx....'''}
-for key,grid in icons.items():
-    canvas(14,13);pixelgrid(grid,{'m':mint,'t':teal,'x':ink,'p':pale,'a':gold,'b':rust,'w':'ffffff','r':'f4344e','h':'ff8a84','d':'a22b49','s':steel,'y':honey},0,1);sprite(key)
-canvas(28,30)
-oval(14,8,6,7,ink);oval(14,8,4,5,gold);oval(14,8,2,3,ink)
-box(0,12,28,16,ink)
-for x in [1,20]:metal(x,13,7,14,rust,gold,ink)
-box(4,5,20,25,ink)
-metal(5,6,18,23,sea,teal,deep)
-metal(4,7,20,10,teal,mint,ink)
-for x in [7,18]:metal(x,6,3,18,rust,honey,ink)
-gem(14,16,4,5,ink);gem(14,16,3,4,gold);gem(14,15,2,3,mint)
-sprite('pack')
-for armor in range(3):
-    for blade in range(3):
-        if armor==blade==0:continue
-        for a in range(2):
-            for frame in range(4):
-                knight(frame,a,blade,armor)
-                sprite('hero%d%d%d'%(armor,blade,a*4+frame))
+                x=52+a*(20+j*5)
+                poly([(52,34),(x,18+j*5),(x+6*a,69+j*4),(52,77)],['315370','54869b','86b3b7','c3e3de'][j])
+            oval(52+a*23,80,15,9,'48718b')
+            for j in [-1,0,1]:gem(52+a*23+j*8,84,3,6,silver)
+        wolf(52,49,24,'c9d9df')
+        gem(52,36,5,10,sea);gem(52,35,3,7,mint)
+    sprite('keeper'+str(i))
+# Map pictograms
+for key,grid in {
+    "cache":"""
+...xxxxxxx...
+.xxpppppppxx.
+.xyaaaabaabx.
+.xyayyybyabx.
+.xyayyybyabx.
+xxxxxxxxxxxxx
+xayybpppbyyax
+xayybpxpbyyax
+xayabpppbayax
+xayaaaaaaayax
+.xxxxxxxxxxx.
+""",
+    "crystal":"""
+.....xxx.....
+....xwpax....
+...xwwpaax...
+..xwwwpaaax..
+..xwwpaaaax..
+..xwpaaaabx..
+..xwpaabbbx..
+..xwpabbbbx..
+..xpabbbbbx..
+...xabbbbx...
+....xabbx....
+.....xxx.....
+""",
+    "doorpin":"""
+....xxxxx....
+..xxyyyyyxx..
+.xyyaaaaayyx.
+.xyaxxxxxayx.
+xyaxxxxxxxayx
+xyaxxpppxxayx
+xyaxxpppxxayx
+xyaxxxxxxxayx
+xyaxxxxxxxayx
+xayyyyyyyyyax
+xxxxxxxxxxxxx
+"""}.items():
+    for j in range(2):
+        canvas(13,13)
+        pal={'x':ink,'w':'ffffff','p':pale,'y':honey,'a':gold,'b':rust}
+        if key=='crystal':pal.update(p='cfaaff',a='a166db',b='6c338d')
+        if j:pal.update(p='defff2',y=mint,a=teal,b=sea)
+        pixelgrid(grid,pal,0,0);sprite(key+str(j))
+
+def lantern(x,y):
+    for w,c in [(10,ink),(8,honey),(6,rust),(5,ink)]:oval(x,y-19,w,w,c)
+    gem(x,y-10,21,14,ink);gem(x,y-10,17,12,gold);gem(x,y-11,12,8,honey)
+    metal(x-16,y-12,33,32,'a64d26',honey,ink)
+    metal(x-12,y-11,25,27,'f27c24',pale,rust)
+    gem(x,y+2,10,15,'ffd751');gem(x,y+4,6,10,'fffddd')
+    for a in [-1,1]:
+        metal(x+a*15-2,y-12,5,30,gold,pale,rust)
+        line((x+a*12,y-11),(x+a*6,y+16),rust,2)
+    for h in [-14,16]:metal(x-20,y+h,41,5,gold,pale,rust)
+    metal(x-14,y+21,29,4,rust,honey,ink)
+    gem(x,y+21,4,6,teal);gem(x,y+21,2,4,mint)
+canvas(72,72,'100f21')
+for rr in range(34,4,-1):oval(36,36,rr,rr,tint('803833',1-rr/44))
+lantern(36,36)
+src.im.resize((216,216),Image.Resampling.NEAREST).save("art/icon.png")
+canvas(368,116)
+for j in range(110):
+    x=r(19,348);y=r(7,105)
+    if (x-184)**2+(y-43)**2>14000:dot(x,y,pick([rust,gold,sea]))
+for a in [-1,1]:
+    for b in range(3):
+        line((184+28*a,36+b*6),(184+(112-b*24)*a,36+b*6),[rust,gold,rust][b],1)
+        gem(184+(112-b*24)*a,36+b*6,5,2,honey)
+lantern(184,34)
+glyphs={'L':[64,64,64,64,64,64,64,65,127],'A':[8,20,20,34,34,62,65,65,65],'N':[65,97,81,81,73,69,69,67,65],'T':[127,73,8,8,8,8,8,8,8],'E':[127,65,64,66,126,66,64,65,127],'R':[124,66,65,66,124,72,68,66,65],'F':[127,65,64,66,126,66,64,64,64]}
+for j,k in enumerate('LANTERNFALL'):
+    for v,row in enumerate(glyphs[k]):
+        for u in range(7):
+            if row&(64>>u):
+                x=44+j*26+u*3;y=71+3*v
+                box(x-1,y-1,5,7,ink)
+for j,k in enumerate('LANTERNFALL'):
+    for v,row in enumerate(glyphs[k]):
+        for u in range(7):
+            if row&(64>>u):
+                x=44+j*26+u*3;y=71+3*v
+                box(x,y,4,5,rust);box(x,y,4,3,[pale,pale,pale,honey,honey,honey,gold,gold,gold][v])
+                if v==8 or v==0:box(x-1,y,6,2,honey if v else pale)
+for x in [26,342]:gem(x,84,9,12,rust);gem(x,84,6,9,gold);gem(x,84,4,6,teal);gem(x,84,2,4,mint)
+src.im.save('art/logo.png')
+canvas(640,360,'0b0d1a')
+plate_x=136
+src.im.alpha_composite(Image.open('art/logo.png'),(plate_x,112))
+src.im.save('art/loading.png')
+
+# Each table section meets its neighbor along the isometric axis.
+for food in [False,True]:
+    canvas(72,68)
+    for x,y in [(3,30),(45,51),(64,39)]:
+        metal(x,y,5,16,'70302a','bc7a47',ink)
+        box(x,y+12,4,2,gold)
+    for dy,c in [(6,ink),(5,'63332a'),(2,'995336'),(1,honey),(0,'b77446')]:
+        poly([(0,29+dy),(24,17+dy),(70,40+dy),(46,52+dy)],c)
+    for k in range(1,4):line((6*k,29-3*k),(46+6*k,52-3*k),'663430')
+    poly([(5,27),(17,21),(63,44),(51,50)],'9e2745')
+    for k in [7,15]: line((k,29-k//2),(46+k,52-k//2),gold)
+    for x,y in [(20,31),(46,42)]:
+        oval(x,y,9,4,coal);oval(x,y-1,8,4,'e3d9b7');oval(x,y-1,6,2,'a29a99')
+        if food:
+            oval(x,y-3,6,4,'8a3922');oval(x-1,y-5,5,3,'d2702d');box(x-3,y-7,4,2,honey)
+            line((x+3,y-4),(x+8,y-8),pale,2)
+        else:
+            for j in range(7):oval(x+r(-4,5),y-r(1,5),2,2,pick([red,honey,'964274','728b42']))
+    if food:
+        for a in [0,6]:
+            metal(34+a,15+a,4,16-a//2,'dbac74',pale,'883741')
+            gem(36+a,12+a,2,5,'ff932f');gem(36+a,14+a,1,3,pale)
+    else:
+        metal(31,17,7,13,'337151','67bf76',ink);metal(33,11,3,7,'216049','73c37a',coal)
+        metal(31,20,7,6,'f2d082',honey,rust)
+    oval(52,35,3,1,rust);box(51,28,2,7,gold);oval(52,29,3,3,gold);oval(52,27,3,1,honey)
+    sprite('feast' if food else 'table')
+canvas(52,42)
+for j in range(60):
+    x=r(7,45);y=r(31,38)-round((1-abs(x-26)/21)*r(2,13))
+    oval(x,y,4,2,'703030');oval(x,y-1,3,1,pick([gold,honey,'f4912a']));box(x-1,y-2,2,1,pale)
+metal(22,16,5,11,gold,honey,rust);oval(24,13,8,7,gold);oval(24,10,8,3,honey);oval(24,10,6,2,rust)
+gem(24,16,3,4,'cc3441');dot(23,15,pale)
+sprite('treasure')
+
+# Five hidden arenas. The clear space follows the ellipse used for movement.
+def circle_pt(a,rad):
+    return (320+round(rad*cos(a)),191+round(.5*rad*sin(a)))
+for lv in range(5):
+    canvas(640,360,ink)
+    c=['b58ce9','88bdcb','9db750','f8bc6a','95d7c9'][lv]
+    for j in range(-5,6):
+        for k in range(-3,4):
+            x=k*88+(j%2)*44
+            if x*x+(44*j)**2 < 274**2:plate('floor%d%d'%(lv,r(5)),320+x,213+j*22)
+    for rad in [44,52,149,155,215,223]:
+        src.d.ellipse((320-rad,191-rad//2,320+rad,191+rad//2),outline=rgb(tint(c,.55)))
+    for j in range(24):
+        a=pi*j/12
+        line(circle_pt(a,155),circle_pt(a,166),tint(c,.62),2)
+        if j%3==0:
+            gem(*circle_pt(a,152),9,5,coal);gem(*circle_pt(a,152),6,3,c)
+            line(circle_pt(a,44),circle_pt(a+pi*(.5 if lv%2 else .75),44),tint(c,.64))
+    for j in sorted(range(40),key=lambda t:sin(t*pi/20)):
+        a=j*pi/20
+        x,y=circle_pt(a,258)
+        if y>191 and abs(x-320)<45:continue
+        if y<=191:
+            plate('wall%d%d'%(lv,r(5)),x,y+21)
+        else:
+            plate('floor%d%d'%(lv,r(5)),x,y+22)
+            rock(x,y+9,r(16,24),r(5,12),tint(c,.45))
+        if lv==0:
+            for b in [-1,0,1]:
+                crystal(x+b*8,y+10,r(23,50) if y<191 else r(10,23),'9665cb','e2baff')
+        elif lv==1:
+            plate(['urn','bones','rubble','bones'][j%4],x,y+12)
+            if y<191 and j%3==0:plate('pillar',x,y+4)
+        elif lv==2:
+            if y<191:
+                branch([(x,0),(x+12,30),(x-16,y-34),(x,y)],14,'774339')
+                vine(x+8,24,39)
+            plant(x,y+7,'shrooms' if j%3==0 else 'fern')
+        elif lv==3:
+            if y<191:plate(['banner','pillar','candles'][j%3],x,y+8)
+            if j%3==0 and y>191:plate('treasure',x,y+8)
+        else:
+            plant(x,y+7,'flowers' if j%3 else 'fern')
+            if j%2:plate('boulder' if y<191 else 'bones',x,y+10)
+    if lv==3:
+        for rad,col in [(43,ink),(40,gold),(38,'43254e'),(35,'7e3764')]:oval(320,39,rad,rad,col)
+        for j in range(12):
+            a=j*pi/6
+            x=320+round(29*cos(a));y=39+round(29*sin(a))
+            line((320,39),(x,y),gold,2);gem(x,y,5,6,ink);gem(x,y,3,4,mint if j%2 else honey)
+        gem(320,39,12,17,honey);gem(320,39,10,14,red)
+    src.im.save('art/vault%d.png'%lv)
+
+# The markings match the five stories, including the gold tooth and torn banner.
+for lv in range(5):
+    canvas(24,24)
+    gem(12,12,11,12,ink);gem(12,12,9,10,'452939')
+    if lv==0:
+        for a in [-1,1]:
+            gem(12+5*a,14,4,6,gold);gem(12+5*a,13,2,4,honey)
+        crystal(12,18,16,'e7a243',pale)
+    elif lv==1:
+        oval(12,10,8,7,ink);oval(12,10,7,6,'cfb390');oval(12,9,6,5,'f4dda4')
+        for a in [-1,1]:oval(12+3*a,11,2,2,ink)
+        gem(12,14,1,2,ink)
+        for x in [8,11,14]:metal(x,16,3,4,'ffe12a' if x==8 else 'd6be96',pale,ink)
+    elif lv==2:
+        for radius,c in [(9,gold),(7,rust),(6,honey),(4,rust),(2,pale)]:oval(12,12,radius-2,radius,c)
+        stroke([(9,12),(10,7),(14,6),(15,9)],pale)
+        gem(17,4,3,3,'9bcd46')
+    elif lv==3:
+        poly([(4,5),(12,2),(20,5),(18,16),(12,21),(6,16)],honey)
+        poly([(6,6),(12,4),(18,6),(16,15),(12,18),(8,15)],'a22e43')
+        gem(12,11,4,5,gold)
+        stroke([(14,3),(10,10),(14,11),(10,19)],ink,2)
+    else:
+        for j in [-1,0,1]:
+            x=12+j*5
+            poly([(x-4,4+abs(j)*2),(x+1,9),(x+4,20-abs(j)),(x-1,15)],gold)
+            line((x-3,6),(x+2,16),pale)
+    sprite('rune'+str(lv))
+
+assert src.ay+src.ah<atlas.height
 atlas.save('art/sprites.png')
 with open("scripts/sprites.gd","w") as f:
     print('# Generated by tools/paint.py\nextends RefCounted\nconst RECTS = {',file=f)
     for k,v in rects.items():print('\t"'+k+'": Rect2'+str(v)+',',file=f)
     print("}",file=f)
-print('Atlas height',ay+ah)
-
-# Dawn seen from the lip of the forest. Layered mountain silhouettes and the road out.
-def morning():
-    canvas(640,360)
-    sky=['292343','3d3760','554577','85517b','b1607b','d77476','e8886c','f49f68','ffb875','ffcd7c','ffda86','ffe29b']
-    for y in range(360):box(0,y,640,1,sky[min(11,y//14)])
-    for _ in range(150):
-        x=r(640);y=r(104)
-        dot(x,y,pick(['ffd587','ffe69e','eb8c74']))
-    for rr,c in [(76,'ffaa64'),(65,'ffb467'),(55,'ffc67a'),(46,'ffde93'),(42,'fff1b0')]:oval(383,128,rr,rr,c)
-    for j in range(36):
-        x=r(0,640);y=r(49,145);k=sky[min(10,y//14+2)]
-        for a in range(6):box(x+r(-35,35),y+r(5),r(5,62),r(1,3),k)
-    for i,(k,h,b) in enumerate([('b16071',137,33),('864563',163,34),('553356',180,28),('39294d',195,28),('29243c',222,35),('1b1b32',240,31)]):
-        noise=0
-        for x in range(640):
-            noise=noise*.94+r(-2,3)
-            y=int(h+sin(x/68+i*3)*b*.35+sin(x/28+i)*7-abs(x-345)*.15+noise)
-            box(x,y,1,350-y,k)
-            if i>1 and r(3)==0:
-                sz=r(1,4*i)
-                poly([(x-sz//5,y+4),(x,y-sz),(x+sz//5,y+4)],k)
-            if i==1 and 125<x<195 and x%9==0:
-                box(x-3,y-r(8,25),7,26,k)
-                poly([(x-3,y-10),(x,y-28),(x+4,y-10)],k)
-    for i in range(4):
-        x=144+i*12;y=112+r(10,24)
-        box(x,y,11,39,'864563')
-        poly([(x-2,y),(x+4,y-18),(x+12,y)],'864563')
-        box(x+6,y+3,2,5,honey)
-    for y in range(201,259):
-        x=368+round(20*sin(y*.153))
-        box(x,y,5+(y-201)//2,1,pick(['bb706c','ce7758','d0866b']))
-    for a in [-1,1]:
-        for j in range(28):
-            x=320+r(178,327)*a;y=r(222,276)
-            tall=int((abs(x-320)-140)*.95*r(6,15)/10)
-            k='15162d'
-            box(x-2,y-tall,5,tall,k)
-            for n in range(7):
-                w=round((n+3)*tall/49)
-                u=y-tall+n*tall//8
-                poly([(x-w,u),(x,u-tall//4),(x+w,u),(x,u-4)],k)
-    for x in range(640):
-        y=243-int(abs(x-330)*.042)+r(-1,2)
-        box(x,y,1,360-y,'101222')
-        box(x,y,1,4,'433258')
-        if r(4)==0:
-            line((x,y),(x+r(-5,5),y-r(3,16)),pick(['181932','342745','673b58']))
-            if r(8)==0:gem(x,y-8,2,2,'f98b6a')
-    for j in range(400):
-        x=r(640);y=r(246,360);box(x,y,r(1,8),1,pick(['252039','211d31','131529']))
-    im.save('art/dawn.png')
-morning()
+print('Atlas height',src.ay+src.ah)

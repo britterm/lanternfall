@@ -1,7 +1,7 @@
 extends RefCounted
 ## One unit is the width of a diagonal corridor. All simulation uses unprojected tiles.
 const DIRS = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
-const RADII = [26,28,30,32,22]
+const RADII = [37,39,38,43,26]
 var level: int
 var radius: int
 var tiles := {}
@@ -20,105 +20,329 @@ var rng := RandomNumberGenerator.new()
 var forest_distance := {}
 var decorations := {}
 
+var terrain={} # Uncrossable cuts through the rock, with explicit bridges.
+var bridges={}
+var rooms={}
+var furniture={}
+var secret:Vector2i
+var wall_mark:Vector2i
+var guards=[]
+var spacing:int
+var forks=[]
+var blocked={}
+var chamber_centers=[]
+var room_names=[]
+var guide:int
+
 func _init(index: int, seed_value: int = 5401):
-	level = index
-	radius = RADII[index]
-	rng.seed = seed_value + level*128
-	# Carve from the northern rim, in a disk. Mix depth-first runs and forks.
-	var nodes = []
-	for x in range(-radius, radius+1, 2):
-		for y in range(-radius, radius+1, 2):
-			var p = Vector2i(x,y)
-			if p.length() <= radius:
-				nodes.append(p)
-	var tip = 2 * floori(radius/sqrt(8.0))
-	start = Vector2i(-tip,-tip)
-	end = -start
-	if index == 4:
-		start = -start
-		end = -end
-	var todo = [start]
-	tiles[start] = true
-	while todo.size():
-		var i = todo.size()-1 if rng.randf() < 0.977 else rng.randi_range(0,todo.size()-1)
-		var here = todo[i]
-		var next = []
-		for dir in DIRS:
-			var t = here+dir*2
-			if t.length() <= radius and not tiles.has(t):
-				next.append(t)
-		if next.is_empty():
-			todo.remove_at(i)
-		else:
-			var there = next[rng.randi_range(0,next.size()-1)]
-			tiles[there] = true
-			tiles[(here+there)/2] = true
-			todo.append(there)
-	# Sparse loops keep long branches while offering alternate paths.
-	for node in nodes:
-		if rng.randf() < (0.08 if index==4 else 0.06):
-			var dir = DIRS[rng.randi_range(0,3)]
-			if tiles.has(node+dir*2):
-				tiles[node+dir] = true
-		if rng.randf() < 0.022 and node.length()<radius-2:
-			clear_square(node,1)
+	level=index
+	radius=RADII[index]
+	spacing=[9,9,9,10,7][level]
+	rng.seed=seed_value+level*128
+	guide=6+level*5
+	var tip=Vector2i(2,2)
+	if index==4:tip=-tip
+	start=-tip*spacing
+	end=-start
+	last=start
+	var cells={}
+	var reach=radius-spacing*.47
+	for x in range(-5,6):
+		for y in range(-5,6):
+			var cell=Vector2i(x,y)
+			if level==3:
+				if abs(x)>3 or abs(y)>3 or (abs(x)==3 and abs(y)==3):continue
+			elif cell.length()*spacing>reach:continue
+			var center=cell*spacing
+			if level in [0,2,4] and cell not in [tip,-tip,Vector2i.ZERO]:
+				center+=Vector2i(rng.randi_range(-1,1),rng.randi_range(-1,1))
+			cells[cell]=center
+			chamber_centers.append(center)
+	var network={}
+	var stack=[-tip]
+	network[-tip]=[]
+	while not stack.is_empty():
+		var i=stack.size()-1
+		if rng.randf() < [.06,.11,.02,.10,.04][level]:i=rng.randi_range(0,i)
+		var here=stack[i]
+		var choices=[]
+		for d in DIRS:
+			if here+d in cells and not network.has(here+d):choices.append(here+d)
+		if choices.is_empty():
+			stack.remove_at(i)
+			continue
+		var dest=pick(choices)
+		network[here].append(dest)
+		network[dest]=[here]
+		stack.append(dest)
+	for cell in cells:
+		for d in [Vector2i.DOWN,Vector2i.RIGHT]:
+			if cell+d not in cells:continue
+			if cell+d not in network[cell] and rng.randf()<[.085,.105,.035,.095,.11][index]:
+				network[cell].append(cell+d)
+				network[cell+d].append(cell)
+			if cell+d in network[cell]:link_rooms(cells[cell],cells[cell+d])
+		if network[cell].size()>=3:forks.append(cells[cell])
+	# Room identities vary separately from the network of doors.
+	var order=cells.values()
+	shuffle(order)
+	for i in order.size():build_room(order[i],i)
 	clear_square(start,1)
 	clear_square(end,1)
-	last = start
 	if index==4:
 		clear_square(Vector2i.ZERO,3)
-		forest_distance = distances(Vector2i.ZERO)
-	# Place the wards on separated branches. Reserve the ends of the walk first.
-	var reserved = [start,end]
-	if index != 4:
-		var dist = distances(start)
+	cut_valley()
+	solid_props()
+	if index==4:forest_distance=distances(Vector2i.ZERO)
+	populate(order)
+
+func pick(items):
+	return items[rng.randi_range(0,items.size()-1)]
+
+func shuffle(items):
+	for i in range(items.size()-1,0,-1):
+		var j=rng.randi_range(0,i)
+		var a=items[i]
+		items[i]=items[j]
+		items[j]=a
+
+func disk(center:Vector2i,rx:float,ry:float):
+	for x in range(-ceili(rx),ceili(rx)+1):
+		for y in range(-ceili(ry),ceili(ry)+1):
+			if Vector2(x/rx,y/ry).length_squared()<=1.03:
+				tiles[center+Vector2i(x,y)]=true
+
+func link_rooms(a:Vector2i,b:Vector2i):
+	var horizontal=abs(b.x-a.x)>abs(b.y-a.y)
+	var side=Vector2i.DOWN if horizontal else Vector2i.RIGHT
+	var bend=0
+	if level in [0,2,4]:bend=pick([-2,-1,1,2])
+	var p=a
+	for i in range(1,spacing+1):
+		var t=float(i)/spacing
+		var next=Vector2i(Vector2(a).lerp(Vector2(b),t).round())+side*roundi(sin(PI*t)*bend)
+		while p!=next:
+			if p.x!=next.x:p.x+=signi(next.x-p.x)
+			else:p.y+=signi(next.y-p.y)
+			tiles[p]=true
+			if level==3 or (level in [0,4] and rng.randf()<.76):tiles[p+side]=true
+			if level==2 and i%3==0:tiles[p-side]=true
+
+func build_room(p:Vector2i,i:int):
+	var label=""
+	match level:
+		0:
+			# Overlapping lobes form scalloped cavern walls around a clear core.
+			disk(p,rng.randf_range(2.1,3.4),rng.randf_range(2.2,3.2))
+			for k in rng.randi_range(2,5):
+				disk(p+Vector2i(rng.randi_range(-2,2),rng.randi_range(-2,2)),rng.randf_range(1.3,2.3),rng.randf_range(1.3,2.3))
+			label=["Echo Chamber","Quartz Grotto","Sinkhole","Blind Hollow","Salt Cathedral"][i%5]
+			furniture[p+Vector2i(-1,1)]=["shards","geode","bones","shrooms","stalagmite"][i%5]
+		1:
+			var w=pick([2,3])
+			var h=pick([2,3])
+			for x in range(-w,w+1):
+				for y in range(-h,h+1):
+					if abs(x)==w and abs(y)==h and rng.randf()<.66:continue
+					tiles[p+Vector2i(x,y)]=true
+			label=["Ossuary","Sunken Forum","Temple Court","Hall of Urns","Old Baths"][i%5]
+			for x in [-1,1]:
+				for y in [-1,1]:
+					var col=p+Vector2i(x*(w-1),y*(h-1))
+					furniture[col]=pick(["pillar","bones","urn","bones"] if i%5==0 else ["pillar","pillar","urn","rubble"])
+		2:
+			# Elliptical hollows branch into side pockets inside the root mass.
+			var axis=pick(DIRS)
+			disk(p,3 if axis.x else 2,3 if axis.y else 2)
+			for a in [-1,1]:disk(p+axis*a*2+pick(DIRS),1.6,1.6)
+			label=["Sap Well","The Heartwood","Spore Nursery","Fox Den","The Root Cellar"][i%5]
+			furniture[p+Vector2i(-1,-1)]=pick(["shrooms","geode","fern"])
+		3:
+			var role=[0,2,3,4,5,7,8,9,10,11][i%10]
+			if p==start:role=6
+			if p==Vector2i.ZERO:role=1
+			label=["Dining Hall","Throne Room","Royal Library","Guard Barracks","Chapel","Wine Cellar","Gatehouse","Training Court","Banquet Kitchen","Watch Chapel","West Gallery","Royal Treasury"][role]
+			var w=[4,3,3,4,2,3,3,4,3,3,4,3][role]
+			var h=[3,4,3,2,4,2,3,3,3,3,2,3][role]
+			for x in range(-w,w+1):
+				for y in range(-h,h+1):
+					var n=p+Vector2i(x,y)
+					tiles[n]=true
+					if role in [1,4,6] and x==0:decorations[n]="runner"
+			for a in [-1,1]:
+				match role:
+					0:
+						for k in [-2,-1,0,1,2]:
+							furniture[p+Vector2i(k,a*2)]="table" if k%2==0 else "feast"
+					1:
+						furniture[p+Vector2i(2*a,-2)]="banner"
+						furniture[p+Vector2i(2*a,2)]="pillar"
+						furniture[p+Vector2i(0,-2)]="throne"
+						furniture[p+Vector2i(a,-2)]="candles"
+					2:
+						for k in [-2,0,2]:furniture[p+Vector2i(2*a,k)]="books"
+					3:
+						furniture[p+Vector2i(3*a,-1)]="rack"
+						furniture[p+Vector2i(2*a,1)]="bed"
+					4:
+						furniture[p+Vector2i(a,-3)]="candles"
+						for k in [-1,1,3]:furniture[p+Vector2i(a,k)]="bench"
+					5:
+						for k in [-2,0,2]:furniture[p+Vector2i(k,a*2)]="barrel"
+					6:furniture[p+Vector2i(2*a,-1)]="banner"
+					7:
+						furniture[p+Vector2i(2*a,-1)]="rack"
+						furniture[p+Vector2i(3*a,1)]="banner"
+					8:
+						for k in range(-1,2):furniture[p+Vector2i(k,a*2)]="feast"
+						furniture[p+Vector2i(2*a,1)]="barrel"
+					9:
+						furniture[p+Vector2i(a,-2)]="candles"
+						furniture[p+Vector2i(a,2)]="bench"
+					10:
+						for k in [-2,0,2]:furniture[p+Vector2i(k,2*a)]="pillar" if k else "banner"
+					11:
+						for k in [-2,2]:furniture[p+Vector2i(k,a*2)]="treasure"
+		4:
+			disk(p,rng.randf_range(1.75,3.2),rng.randf_range(2,3.1))
+			if p!=Vector2i.ZERO:
+				furniture[p+Vector2i(1,-1)]=pick(["fern","boulder","shrooms","flowers","stump"])
+			label=["Wildflower Glade","Moonlit Grove","Mushroom Ring","Wolf Run"][i%4]
+	rooms[p]=label
+	if label not in room_names:room_names.append(label)
+	tiles[p]=true
+
+func cut_valley():
+	# The banks separate whole districts. Only carved connections cross the void.
+	for y in range(-radius-2,radius+3):
+		var center=roundi(spacing*.5+sin(y*.32)*(0.5 if level in [1,3] else 1.4))
+		for x in range(center-1,center+1):
+			var n=Vector2i(x,y)
+			if n in tiles:
+				if n not in chamber_centers:
+					bridges[n]=true
+					furniture.erase(n)
+			else:terrain[n]="chasm" if level in [0,2,3] else "river"
+	# Side pools and fissures occupy solid pockets, never sever an existing path.
+	for n in chamber_centers:
+		if rng.randf()>.38:continue
+		var pool=n+pick(DIRS)*4
+		for x in range(-2,3):
+			for y in range(-2,3):
+				var at=pool+Vector2i(x,y)
+				if at not in tiles and x*x+y*y<5:terrain[at]="river" if level in [1,2,4] else "chasm"
+
+func solid_props():
+	# Only replace a walkable tile when its neighbours still connect locally.
+	# Thus a randomly placed object can never seal a corridor or strand a quest.
+	for cell in furniture.keys():
+		if cell not in tiles or cell in chamber_centers or cell.distance_to(start)<1.5:continue
+		if furniture[cell] not in ["table","feast","pillar","throne","rack","books","bed","boulder","stalagmite","stump"]:continue
+		var sides=[]
+		for d in DIRS:
+			if cell+d in tiles:sides.append(cell+d)
+		if sides.size()<2:continue
+		tiles.erase(cell)
+		var local=distances(sides[0],6)
+		if sides.all(func(n):return n in local):blocked[cell]=true
+		else:tiles[cell]=true
+
+func populate(order):
+	var reserved=[start,end]
+	if level==4:reserved.append(Vector2i.ZERO)
+	else:
+		var dist=distances(start)
 		for k in 3:
-			var best = -1.0
-			var site = Vector2i.ZERO
-			for n in nodes:
-				if n.length()>radius-2 or n.length()<radius*0.42: continue
-				var score = separation(n,reserved)*2.0 + minf(175,dist[n])*0.06
-				if score>best:
+			var best=-1.0
+			var site
+			for n in order:
+				var score=separation(n,reserved)+minf(190,dist[n])*.067
+				if n not in reserved and score>best:
 					best=score
 					site=n
 			reserved.append(site)
 			seals.append(site)
-			clear_square(site,1)
-		if level>0:
-			var contact = [0,4,3,5][level]
-			var closest = 1000.0
-			for node in nodes:
-				if node.length() < closest and separation(node,reserved)>6:
-					closest=node.length()
-					people[contact]=node
-			reserved.append(people[contact])
-	else:
-		reserved.append(Vector2i.ZERO)
-	# A seeded shuffle, independent of combat and animation randomness.
-	for i in range(nodes.size()-1,0,-1):
-		var a = rng.randi_range(0,i)
-		var n = nodes[a]
-		nodes[a]=nodes[i]
-		nodes[i]=n
-	for n in nodes:
-		if separation(n,reserved)<(4.0 if index==4 else 6.0): continue
-		if loot.size() < (6 if index==4 else 15+index):
-			loot.append(n)
-			reserved.append(n)
-		else: break
-	# Determine the fixture positions only after all rooms have been carved.
-	light(start)
-	if level==4:light(Vector2i.ZERO)
-	for site in people.values():light(site)
-	for i in mini(3,loot.size()):light(loot[i])
-	for n in nodes:
-		if mobs.size() >= (10 if index==4 else 42+level*6): break
-		if separation(n,reserved)<3.0 or n.distance_to(start)<6 or (index==4 and n.length()<6): continue
+	var sorted=order.duplicate()
+	sorted.sort_custom(func(a,b):return a.distance_squared_to(start)<b.distance_squared_to(start))
+	if level in [1,2,3]:
+		var contact=[0,4,3,5][level]
+		people[contact]=Vector2i.ZERO
+		if Vector2i.ZERO in reserved:
+			for n in order:
+				if n not in reserved:
+					people[contact]=n
+					break
+		reserved.append(people[contact])
+	# A guide at the first junction, a storyteller nearby, then three encounters off the main trail.
+	for role in 5:
+		var candidates=sorted if role in [0,1] else order
+		var site
+		for p in candidates:
+			if p in reserved or (level==4 and p.length()<6):continue
+			if role==0 and p not in forks:continue
+			site=p
+			break
+		if site==null:
+			for p in order:
+				if p not in reserved:
+					site=p
+					break
+		people[guide+role]=site
+		reserved.append(site)
+	var choices=tiles.keys()
+	shuffle(choices)
+	for n in choices:
+		if separation(n,reserved)<4 or n in bridges or n in furniture:continue
+		for d in [Vector2i.UP,Vector2i.LEFT]:
+			var wall=n+d
+			if wall not in tiles and wall not in terrain and wall not in blocked:
+				secret=n
+				wall_mark=wall
+				break
+		if wall_mark!=Vector2i.ZERO:break
+	reserved.append(secret)
+	for n in choices:
+		if separation(n,reserved)<(4 if level==4 else 5) or n in bridges or n in furniture:continue
+		loot.append(n)
+		reserved.append(n)
+		if loot.size()>=(8 if level==4 else 15+level):break
+	# Two dedicated guards protect each captive.
+	for n in choices:
+		if n.distance_to(people[guide+3])>2.4 or n in reserved or n in furniture:continue
+		if not clear_path(Vector2(n),Vector2(people[guide+3])):continue
+		guards.append(mobs.size())
 		mobs.append(n)
 		reserved.append(n)
-	for n in nodes:
-		if rng.randf()<0.1 and separation(n,reserved)>1:
-			decorations[n]=rng.randi_range(0,1)
+		if guards.size()==2:break
+	for n in choices:
+		if n in furniture or n.distance_to(start)<6 or (level==4 and n.length()<6):continue
+		if separation(n,reserved)<3:continue
+		mobs.append(n)
+		reserved.append(n)
+		if mobs.size()>=(19 if level==4 else 42+level*6):break
+	for n in reserved:furniture.erase(n)
+	for n in choices:
+		if n in furniture or n in reserved or n in bridges or n in decorations or rng.randf()>.094:continue
+		furniture[n]=pick([["shards","geode","bones"],["bones","rubble","urn"],["shrooms","fern","flowers"],["crate","rubble","candles"],["flowers","fern","shrooms"]][level])
+	light(start)
+	if level==4:light(Vector2i.ZERO)
+	if level==3:
+		for site in rooms:
+			if rooms[site] in ["Dining Hall","Throne Room","Royal Library","Chapel","Gatehouse"]:
+				light(site+Vector2i(1,0))
+				light(site-Vector2i(1,0))
+	for site in people.values():light(site)
+	for i in mini(3,loot.size()):light(loot[i])
+
+func location(n):
+	var closest=INF
+	var title=""
+	for p in rooms:
+		var d=p.distance_squared_to(n)
+		if d<closest:
+			closest=d
+			title=rooms[p]
+	return title if closest<=13 else ""
 
 func clear_square(p: Vector2i, bounds: int):
 	for i in range(-bounds,bounds+1):
@@ -156,7 +380,7 @@ func find_mount(pos: Vector2, reach: float, facing=Vector2.ZERO) -> Array:
 			if floor_cell not in tiles:continue
 			for side in DIRS:
 				var wall=floor_cell+side
-				if wall in tiles:continue
+				if wall in tiles or wall in terrain or wall in blocked or wall==wall_mark:continue
 				var midpoint=Vector2(floor_cell)+Vector2(side)*.5
 				var dist=pos.distance_to(midpoint)
 				if dist>reach:continue
@@ -172,9 +396,17 @@ func find_mount(pos: Vector2, reach: float, facing=Vector2.ZERO) -> Array:
 func light(p: Vector2i):
 	var pair=find_mount(Vector2(p),5.0)
 	if not pair.is_empty():mount(pair[0],pair[1])
+	if p not in revealed:
+		for d in DIRS:
+			for k in range(1,5):
+				var nearby=p+d*k
+				if nearby not in tiles:break
+				pair=find_mount(Vector2(nearby),2.0)
+				if not pair.is_empty():mount(pair[0],pair[1])
+				if p in revealed:return
 
 func mount(wall: Vector2i, p: Vector2i) -> bool:
-	if wall in tiles or wall in torches or p not in tiles or wall.distance_squared_to(p)!=1:return false
+	if wall in terrain or wall in blocked or wall==wall_mark or wall in tiles or wall in torches or p not in tiles or wall.distance_squared_to(p)!=1:return false
 	torches[wall]=p
 	var point=mount_center(wall)
 	for i in range(-5,6):
@@ -218,6 +450,6 @@ func shortest_tour() -> int:
 
 func suitable() -> bool:
 	if level==4:
-		return forest_distance[end]>=44 and forest_distance[end]<=76 and forest_distance[start]>=32
+		return forest_distance[end]>=40 and forest_distance[end]<=75 and forest_distance[start]>=29
 	var length=shortest_tour()
-	return length>=305+level*29 and length<=510+level*20
+	return length>=[276,280,332,320][level] and length<=515+level*15

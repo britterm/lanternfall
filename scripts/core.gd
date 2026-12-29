@@ -1,10 +1,18 @@
 extends Node2D
 const Maze = preload("res://scripts/labyrinth.gd")
 const Sound = preload("res://scripts/sound.gd")
-const FLOORS=["The Underkeep","Drowned Halls","Rootbound Vault","Twilight Ruins","Dark Woods"]
+const QuestBook=preload("res://scripts/quests.gd")
+const Beasts=preload("res://scripts/bestiary.gd")
+const FLOORS=["Deep Caverns","Ancient Ruins","The Rootbound","Ancient Castle","Dark Woods"]
 const DEPTH=["B4","B3","B2","B1","Sky"]
-const PEOPLE=["Orin the Seer","Captain Vale","Corin","Linn","Neris","Rowan"]
-const BOSSES=["The Iron Warden","Briar King","Cinderheart"]
+const PEOPLE=QuestBook.NAMES
+const BOSSES=Beasts.NAMES
+var tracked=-1
+var trail=[]
+var trail_time=0.
+var shots=[]
+var hit_dir=Vector2.ZERO
+var camera_shift=Vector2.ZERO
 const WEAPONS=["Wayfarer blade","Cave axe","Sunsteel sabre"]
 const ARMORS=["Travel coat","Iron mail","Dawnplate"]
 const CENTER=Vector2(320,191)
@@ -14,7 +22,7 @@ const HALL_PEOPLE=[Vector2(222,169),Vector2(422,174)]
 const SHOP=Vector2(122,191)
 const ARMORY=Vector2(518,191)
 const BROTHER=Vector2(345,183)
-var save_path="user://emberward-v1.save"
+var save_path="user://lanternfall-v1.save"
 const BURN_TIME=90.0
 const PARRY=.18
 const SPEED=2.32
@@ -75,10 +83,10 @@ func max_hp():
 	return 10+stats.life*2
 
 func power():
-	return [3,5,6][stats.weapon]+stats.blades[stats.weapon]*2
+	return [3,5,6][stats.weapon]+stats.blades[stats.weapon]*2+int(0 in stats.relics)
 
 func defense():
-	return stats.armor+stats.plates[stats.armor]
+	return stats.armor+stats.plates[stats.armor]+int(3 in stats.relics)
 
 func note(msg,seconds=2.6):
 	notice=msg
@@ -98,9 +106,12 @@ func talk(name_text,lines,who=-1):
 
 func new_run(seed_value=0):
 	stats={"gold":24,"ore":0,"gems":0,"potions":3,"life":0,"wick":0,"weapon":0,"armor":0,
-		"blades":[0,-1,-1],"plates":[0,-1,-1],"quests":[0,0,0,0,0,0],"kills":0,
+		"blades":[0,-1,-1],"plates":[0,-1,-1],"quests":[],"relics":[],"kills":0,
 		"chests":0,"top":0,"north":false,"key":false,"won":false,"packs":[],
 		"seed":seed_value if seed_value>0 else randi_range(1,99999999)}
+	stats.quests.resize(PEOPLE.size())
+	stats.quests.fill(0)
+	tracked=-1
 	hp=max_hp()
 	age=0.0
 	fallen={}
@@ -119,7 +130,7 @@ func ensure_floor(i):
 	var lab
 	if state.seed==0:
 		var start_seed=stats.seed+1567*i
-		for t in 36:
+		for t in 14:
 			state.seed=start_seed+t
 			lab=Maze.new(i,state.seed)
 			if lab.suitable():break
@@ -133,6 +144,8 @@ func ensure_floor(i):
 
 func save_game():
 	if debug or stats.is_empty() or mode=="dead" or mode=="win":return
+	stats.tracked=tracked
+	stats.music_level=sfx.music_level
 	var f=FileAccess.open(save_path+".tmp",FileAccess.WRITE)
 	if not f:return
 	f.store_var([1,stats,stages,fallen,area,depth,hero,hp,burn,age,sfx.muted])
@@ -147,6 +160,7 @@ func load_game() -> bool:
 	var data=f.get_var()
 	if not (data is Array) or data.size()!=11 or data[0]!=1:return false
 	stats=data[1]
+	tracked=stats.get("tracked",-1)
 	if not stats.has("packs"):stats.packs=[]
 	stages=data[2]
 	fallen=data[3]
@@ -154,6 +168,7 @@ func load_game() -> bool:
 	hp=data[7]
 	age=data[9]
 	sfx.muted=data[10]
+	sfx.music_level=stats.get("music_level",2)
 	for i in range(stats.top+1):ensure_floor(i)
 	enter(data[4],data[5],data[6],false)
 	burn=data[8]
@@ -169,9 +184,13 @@ func enter(where,level,pos,write=true):
 	ensure_floor(depth)
 	update_pack_path()
 	hero=pos
+	camera_shift=Vector2.ZERO
+	if area=="maze" and not maze().can_stand(hero):hero=Vector2(maze().start)
 	face=Vector2(.5,1)
 	enemies.clear()
 	hazards.clear()
+	shots.clear()
+	trail.clear()
 	particles.clear()
 	popups.clear()
 	set_mode("")
@@ -193,7 +212,11 @@ func enter(where,level,pos,write=true):
 			if depth==4:note("Seek Cinderheart in the central clearing.",4.7)
 		for i in m.mobs.size():
 			if i not in st().dead:spawn(Vector2(m.mobs[i]),i)
+		if st().get("trick",false) and 500 not in st().dead:spawn_impostor()
 		if depth==4 and not st().boss:spawn(Vector2.ZERO,-1,2)
+	elif area=="vault" and depth not in stats.relics:
+		spawn(Vector2(320,139),-1,3+depth)
+		note(QuestBook.VAULTS[depth]+"    /    "+BOSSES[depth+3],2)
 	elif area=="arena" and not st().boss:
 		spawn(Vector2(320,147),-1,0 if depth==0 else 1)
 	if write:save_game()
@@ -228,7 +251,31 @@ func seed_debug(level,place=""):
 	stats.plates[0]=level/2
 	hp=max_hp()
 	var m=layouts[level]
-	if place=="hall":enter("hall",0,CENTER)
+	if place=="secret":
+		stages[level].visited=true
+		stats.quests[m.guide+1]=1
+		tracked=m.guide+1
+		enter("vault",level,Vector2(320,232))
+	elif place=="rune":
+		stats.quests[m.guide+1]=1
+		tracked=m.guide+1
+		enter("maze",level,Vector2(m.secret))
+	elif place in ["guide","rumor","impostor","rescue","cache"]:
+		var id=m.guide+["guide","rumor","impostor","rescue","cache"].find(place)
+		var spot=Vector2(m.people[id])
+		for d in Maze.DIRS:
+			if m.can_stand(spot+Vector2(d)*.83):
+				spot+=Vector2(d)*.83
+				break
+		enter("maze",level,spot)
+	elif place in ["throne","dining","library","bridge"]:
+		var point=m.bridges.keys()[0] if place=="bridge" else m.rooms.find_key({"throne":"Throne Room","dining":"Dining Hall","library":"Royal Library"}[place])
+		if point==null:point=m.start
+		var landing=Vector2(point)
+		if place!="bridge" and m.can_stand(landing+Vector2(1,1)):landing+=Vector2(1,1)
+		enter("maze",level,landing)
+		m.light(point)
+	elif place=="hall":enter("hall",0,CENTER)
 	elif place=="boss" and level in [0,2]:
 		stages[level].wards=[0,1,2]
 		stages[level].visited=true
@@ -248,9 +295,12 @@ func planar(v):
 	# One combat unit is the same distance on every floor and in a boss room.
 	return v if area=="maze" else Vector2(v.x,v.y*2)/62.225
 
+func from_plane(v,scale=62.225):
+	return v if area=="maze" else Vector2(v.x,v.y*.5)*scale
+
 func screen_pos(p):
 	if area!="maze":return p
-	return Vector2(320,184)+screen_delta(p-hero)
+	return Vector2(320,184)+camera_shift.round()+screen_delta(p-hero)
 
 func direction(input_dir):
 	var a=input_dir.normalized()
@@ -332,19 +382,29 @@ func potion():
 		note("No tonics left. Find a chest or visit the shop.")
 	elif hp==max_hp():note("Already at full health.")
 	else:
-		hp=mini(max_hp(),hp+6)
+		hp=mini(max_hp(),hp+(8 if 1 in stats.relics else 6))
 		stats.potions-=1
 		sfx.play("loot")
 		burst(screen_pos(hero),Color("73fdd1"),14)
 		save_game()
 
 func spawn(p,id,boss=-1):
-	var kind=depth
-	if id>=0 and id%4==3:kind=maxi(0,depth-1)
-	var life=(8+depth*5) if boss<0 else [60,118,190][boss]
-	enemies.append({"p":p,"home":p,"id":id,"boss":boss,"kind":kind,"hp":life,"max":life,
-		"flash":0.0,"stun":0.0,"wait":.65,"wind":0.0,"wind_time":0.0,"reach":0.0,
-		"intent":0,"target":p,"facing":false,"swing":0.0})
+	enemies.append(Beasts.unit(p,id,depth,boss))
+
+func spawn_impostor():
+	var p=Vector2(maze().people[maze().guide+2])
+	if hero.distance_to(p)<.72:
+		for side in Maze.DIRS:
+			if maze().can_stand(p+Vector2(side)) and hero.distance_to(p+Vector2(side))>.8:
+				p+=Vector2(side)
+				break
+	spawn(p,500)
+	enemies[-1].wait=.45
+
+func visible_npc(id):
+	if stats.quests[id]==2:return false
+	if id==maze().guide+2 and st().get("trick",false):return false
+	return burn<0
 
 func burst(p,c,n):
 	for i in n:
@@ -368,7 +428,7 @@ func attack(big):
 func parry():
 	if guard_cd>0 or swing>0:return
 	shield=PARRY
-	guard_cd=.54
+	guard_cd=.39 if 2 in stats.relics else .54
 	sfx.play("guard")
 
 func strike():
@@ -378,20 +438,32 @@ func strike():
 		if v.length()>(1.32 if heavy else 1.03)+(.34 if e.boss>=0 else 0.0):continue
 		if v.length()>.34 and v.normalized().dot(planar(face).normalized())<(-.44 if heavy else .0):continue
 		if area=="maze" and not maze().clear_path(e.p,hero):continue
-		var dmg=roundi(power()*(2.08 if heavy else 1.0)*(1.45 if e.stun>0 else 1.0))
+		var dmg=roundi(power()*(1.85 if heavy else 1.0)*(1.24 if e.stun>0 else 1.0))
 		e.hp-=dmg
 		var at=screen_pos(e.p)
-		e.flash=.12
+		e.flash=.22
+		e.hit_dir=screen_delta(e.p-hero).normalized()
 		quake=1.85 if heavy else .78
 		burst(at,Color("ffc771"),9 if heavy else 5)
 		popups.append([at+Vector2(0,-40),str(dmg),.52,Color("fff1b3")])
 		sfx.play("hit")
-		if e.hp<=0:kill(e)
+		if e.hp<=0:
+			kill(e)
+			if burn>=0 or mode!="":return
 
 func kill(e):
 	enemies.erase(e)
 	burst(screen_pos(e.p),Color("77ebdb"),16)
-	if e.boss>=0:
+	shots=shots.filter(func(shot):return shot.source.id!=e.id)
+	if e.boss>=3:
+		stats.relics.append(depth)
+		stats.quests[maze().guide+1]=2
+		hazards.clear()
+		flash=.55
+		quake=5
+		sfx.play("ward")
+		talk(QuestBook.RELICS[depth],[BOSSES[e.boss]+" falls. The relic binds to your lantern. "+QuestBook.BOONS[depth]+". It stays with you after death."])
+	elif e.boss>=0:
 		st().boss=true
 		hazards.clear()
 		if e.boss==2:start_fire(e.p)
@@ -405,13 +477,15 @@ func kill(e):
 		stats.kills+=1
 		stats.gold+=randi_range(2,5)
 		if e.id%3==0:stats.ore+=1
-		if e.id%5==1:stats.potions+=1
+		if e.id%6==1:stats.potions+=1
 		if e.id%6==2:stats.gems+=1
 	save_game()
 
 func harm(amount,e=null):
 	if shield>0 and e!=null:
-		e.stun=1.65
+		e.stun=1.08 if e.boss>=0 else 1.19
+		e.wind=0
+		e.charge=0
 		e.wait=.38
 		e.swing=0
 		quake=2.6
@@ -421,6 +495,7 @@ func harm(amount,e=null):
 		return
 	if hurt_cd>0:return
 	var hit=maxi(1,amount-defense()) if e!=null else amount
+	hit_dir=screen_delta(hero-e.p).normalized() if e!=null else Vector2.UP
 	hp-=hit
 	hurt_cd=.65
 	red_flash=.47
@@ -428,66 +503,6 @@ func harm(amount,e=null):
 	sfx.play("hurt")
 	burst(screen_pos(hero),Color("f85250"),11)
 	if hp<=0:fall("The forest took you." if burn>=0 else "You fell in battle.")
-
-func enemy_tick(e,delta):
-	var d=planar(hero-e.p).length()
-	e.flash=maxf(0,e.flash-delta)
-	e.swing=maxf(0,e.swing-delta)
-	if e.stun>0:
-		e.stun-=delta
-		return
-	var boss=e.boss>=0
-	if d>4.5 and not boss:return
-	e.wait-=delta
-	var visible=area!="maze" or maze().clear_path(e.p,hero)
-	if e.wind>0:
-		e.wind-=delta
-		if e.wind<=0:
-			e.swing=.2
-			e.wait=.88 if not boss else (.45 if e.hp<e.max*.45 else .78)
-			sfx.play("cleave")
-			if boss:quake=1.9
-			if visible and d<=e.reach:harm((4+depth) if boss else 2+depth,e)
-			if mode=="" and e.boss>0 and e.intent%2==0 and e.stun<=0:
-				# A successful parry also stops the roots or fire from erupting.
-				var loc=e.target
-				if area=="maze":loc=loc.round()
-				hazards.append({"p":loc,"time":1.6,"fire":e.boss==2})
-		return
-	if boss and depth==4 and d>5.3:return
-	if e.wait>0 and d<1.0:return
-	var reach=1.44 if boss else .83
-	if d<reach and visible and e.wait<=0:
-		e.intent+=1
-		var slam=boss and e.intent%3==1
-		e.wind_time=(1.03 if slam else .67) if boss else [.75,.58,.9,.69,.54][e.kind]
-		if boss and e.hp<e.max*.45:e.wind_time*=.81
-		e.wind=e.wind_time
-		e.reach=(2.6 if slam else 1.82) if boss else 1.09
-		e.target=hero
-		return
-	if d>(1.05 if boss else .75):
-		var target=hero
-		if not visible:
-			var loc=Vector2i(e.p.round())
-			if loc not in path_cache:return
-			var best=path_cache[loc]
-			target=Vector2(loc)
-			for u in Maze.DIRS:
-				if path_cache.get(loc+u,999)<best:
-					target=Vector2(loc+u)
-					best=path_cache[loc+u]
-			var delta_pos=target-Vector2(loc)
-			if absf((e.p-Vector2(loc)).cross(delta_pos))>.24:target=Vector2(loc)
-		var v=target-e.p
-		var dir=v.normalized() if area=="maze" else direction(Vector2(v.x,v.y*2))
-		var speed=(1.35 if boss else [1.11,1.62,.95,1.27,1.58][e.kind])
-		var next=step_pos(e.p,dir,minf(planar(v).length(),delta*speed))
-		for other in enemies:
-			if other.id==e.id:continue
-			if planar(next-other.p).length()<minf(.59,planar(e.p-other.p).length()):return
-		e.p=next
-		e.facing=screen_delta(hero-e.p).x<0
 
 func prepare_fire(origin):
 	st().origin=origin
@@ -503,6 +518,7 @@ func start_fire(at=Vector2.ZERO):
 	for j in 12:
 		burst(screen_pos(at+Vector2(randf_range(-1,1),randf_range(-1,1))),Color("ff8a28"),20)
 	enemies.clear()
+	shots.clear()
 	note("The woods are burning! Reach the north gate!",5.0)
 	save_game()
 
@@ -510,9 +526,21 @@ func fire_radius():
 	if burn<0:return -100
 	return (burn/BURN_TIME)*(maze().forest_distance[maze().end]+2)-1.0
 
+# Keep the firebird's wings and the hero in frame as the fight crosses the clearing.
+func follow_keeper(delta):
+	var target=Vector2.ZERO
+	for foe in enemies:
+		if foe.boss!=2:continue
+		var v=foe.p-hero
+		var relative=screen_delta(v)
+		target=Vector2(-.34*relative.x,22.-.54*relative.y).clamp(Vector2(-76,-49),Vector2(76,78))
+		target*=1.-smoothstep(4.3,5.7,v.length())
+	camera_shift=camera_shift.lerp(target,1.-exp(-delta*6.))
+
 func update_world(delta):
 	age+=delta
-	if area in ["maze","arena"] and not st().done:
+	trail_time-=delta
+	if area in ["maze","arena","vault"] and not st().done:
 		st().elapsed=st().get("elapsed",0.0)+delta
 	quake=maxf(0,quake-12*delta)
 	flash=maxf(0,flash-delta)
@@ -527,20 +555,27 @@ func update_world(delta):
 	move_player(delta)
 	if mode!="":return
 	if area=="maze":
+		if depth==4:follow_keeper(delta)
 		var cell=Vector2i(hero.round())
 		if path_origin!=cell:
 			path_cache=maze().distances(cell,10)
 			path_origin=cell
+		if burn<0 and stats.quests[maze().guide+3]==0 and hero.distance_to(Vector2(maze().people[maze().guide+3]))<2.95:
+			stats.quests[maze().guide+3]=1
+			tracked=maze().guide+3
+			note(PEOPLE[tracked]+" is trapped! Defeat the guards.",3)
 		if burn>=0:
 			burn+=delta
 			if burn>=BURN_TIME:
 				fall("The last path burned away.")
 				return
-			if maze().forest_distance[cell]<=fire_radius():harm(2)
+			if maze().forest_distance[cell]<=fire_radius():harm(1 if 4 in stats.relics else 2)
 			if mode=="dead":return
 	for e in enemies:
-		enemy_tick(e,delta)
+		Beasts.tick(self,e,delta)
 		if mode=="dead":return
+	Beasts.fly(self,delta)
+	if mode=="dead":return
 	for hazard in hazards.duplicate():
 		hazard.time-=delta
 		if hazard.time<.72 and planar(hazard.p-hero).length()<.78:
@@ -565,7 +600,7 @@ func update_world(delta):
 func fall(reason):
 	fail_reason=reason
 	# The arena threshold is accessible on the new attempt even before reactivating its wards.
-	var p=maze().end if area=="arena" else Vector2i(hero.round())
+	var p=maze().end if area=="arena" else (maze().secret if area=="vault" else Vector2i(hero.round()))
 	var dist=maze().distances(maze().start)[p]
 	var loot={}
 	for k in ["gold","ore","gems","potions"]:
@@ -609,6 +644,9 @@ func remove_pack(pack,recovered):
 	save_game()
 
 func meet(who):
+	if who>=6:
+		QuestBook.converse(self,who)
+		return
 	var q=stats.quests
 	var lines=[]
 	if q[who]==2:
@@ -617,7 +655,7 @@ func meet(who):
 		if q[0]==0:
 			q[0]=1
 			lines=["Beyond the south maze waits the Iron Warden. Wake three crystal wards, then enter the red gate at the far end.",
-				"Every third swing is a great slam. Tap SPACE as the attack ring turns teal, then use K while he is stunned.",
+				"He changes his attacks. Parry when a swing turns teal, or when a bolt reaches you. Move out of his charge lane.",
 				"Bring me 3 amber shards from chests and beasts. I can mend your heart and give you another."]
 		elif stats.gems>=3:
 			stats.gems-=3
@@ -644,7 +682,7 @@ func meet(who):
 			q[2]=1
 			lines=["Wait! My sister Linn went into the dungeon. Her last letter smelled of moss. She wears a blue cloak.",
 				"If you find her, guide her home. I'll give you our father's Sunsteel sabre.",
-				"The next door opens into the Underkeep. Follow the three ward marks on your map to unseal the far gate."]
+				"The next door opens into the Deep Caverns. Follow the three ward marks on your map to unseal the far gate."]
 		elif q[3]==2:
 			q[2]=2
 			stats.blades[2]=maxi(0,stats.blades[2])
@@ -666,7 +704,7 @@ func meet(who):
 			stats.blades[1]=maxi(0,stats.blades[1])
 			stats.ore+=3
 			lines=["I can hear their oars! The cave axe and 3 ore are yours. Visit the armory to change weapons."]
-		else:lines=["You've placed %d of 8 torches in the Drowned Halls."%stages[1].lights.size()]
+		else:lines=["You've placed %d of 8 torches in the Ancient Ruins."%stages[1].lights.size()]
 	elif who==5:
 		if q[5]==0:
 			q[5]=1
@@ -677,6 +715,8 @@ func meet(who):
 			q[5]=2
 			lines=["Your Dawnplate is at the armory. Remember the north gate. When the fire spirit falls, run toward the sky."]
 		else:lines=["Five ore will be enough for the Dawnplate."]
+	if q[who]==1:tracked=who
+	if who==3:tracked=2
 	talk(PEOPLE[who],lines,who)
 	save_game()
 
@@ -689,6 +729,8 @@ func nearest():
 			for a in 2:choices.append([HALL_PEOPLE[a],"Speak to "+PEOPLE[a],a])
 		"passage":
 			choices=[[Vector2(320,87),"Return to hall",-1],[Vector2(320,285),"Enter the maze",-1],[BROTHER,"Speak to Corin",2]]
+		"vault":
+			choices=[[SOUTH,"Leave secret room",-1]]
 		"arena":
 			if st().boss and not st().reward:choices.append([CENTER,"Open reward chest",-1])
 			choices.append([SOUTH,"Leave arena",-1])
@@ -698,7 +740,8 @@ func nearest():
 				if depth==pack.level and hero.distance_to(Vector2(pack.pos))<1.1 and m.clear_path(hero,Vector2(pack.pos)):
 					return [Vector2(pack.pos),"Recover pack",pack]
 			for k in m.people:
-				if stats.quests[k]!=2:choices.append([Vector2(m.people[k]),"Speak to "+PEOPLE[k],k])
+				if visible_npc(k):choices.append([Vector2(m.people[k]),"Speak to "+PEOPLE[k],k])
+			if burn<0 and depth not in stats.relics:choices.append([Vector2(m.secret),"Inspect the rune",-1])
 			for i in m.loot.size():
 				if i not in st().chests:choices.append([Vector2(m.loot[i]),"Open chest",i])
 			for i in m.seals.size():
@@ -737,6 +780,11 @@ func interact():
 		"Return to hall":travel(0,true)
 		"Enter the maze":enter("maze",0,Vector2(maze().start))
 		"Recover pack":remove_pack(id,true)
+		"Inspect the rune":
+			stats.quests[maze().guide+1]=1
+			tracked=maze().guide+1
+			enter("vault",depth,Vector2(320,232))
+		"Leave secret room":enter("maze",depth,Vector2(maze().secret))
 		"Light ward":
 			st().wards.append(id)
 			var p=maze().seals[id]
@@ -753,11 +801,17 @@ func interact():
 			var ore=randi_range(1,3)
 			stats.gold+=coins
 			stats.ore+=ore
-			stats.potions+=1
+			var tonic=id%5!=4
+			if tonic:stats.potions+=1
 			stats.gems+=1
+			var cache=id==maze().loot.size()-1
+			if cache:
+				stats.quests[maze().guide+4]=2
+				stats.gold+=40
+				stats.ore+=4
 			sfx.play("loot")
 			burst(screen_pos(o[0]),Color("ffc252"),18)
-			note("+%d gold    +%d ore    +1 tonic    +1 amber"%[coins,ore])
+			note(("Cache!   " if cache else "")+"+%d gold   +%d ore   +1 amber"%[coins+(40 if cache else 0),ore+(4 if cache else 0)]+("   +1 tonic" if tonic else ""))
 		"Guardian gate","Ascend":
 			if area=="hall":
 				stats.north=true
@@ -783,7 +837,7 @@ func interact():
 				talk("The Warden's key",["A brass key rests on 60 gold and 5 ore. It fits the locked door on the north side of the hall."])
 			else:
 				travel(3)
-				talk("The roots part",["Beyond the Briar King, warm air rises from broken stone. You found 60 gold, 5 ore and a path into the ruins."])
+				talk("The roots part",["Beyond the Briar King, warm air rises from broken stone. You found 60 gold, 5 ore and a path into the castle."])
 		"Escape the woods":
 			if burn<0:note("Cinderheart holds this gate. Seek the central clearing.")
 			else:
