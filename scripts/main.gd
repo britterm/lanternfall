@@ -21,6 +21,8 @@ func _ready():
 		else:
 			seed_debug(0,"hall")
 			if key_name!="hall":set_mode("debug")
+		sfx.full=options.get("mix","")=="full"
+		if "listen" in options:open_sound_test(clampi(int(options.listen)-1,0,Sound.ESCAPE))
 	elif not load_game():new_run()
 	elif stats.won:set_mode("win")
 
@@ -31,10 +33,23 @@ func _input(event):
 		else:navigate(event.keycode)
 	elif event is InputEventMouseButton or event is InputEventMouseMotion:mouse_input(event)
 
+func score_id():
+	if mode=="listen":return preview
+	if mode=="win" or stats.won:return depth
+	if burn>=0:return Sound.ESCAPE
+	for foe in enemies:
+		if foe.boss<0:continue
+		if foe.boss==2:
+			# Stay in battle through short retreats near the edge of the clearing.
+			var radius=6.7 if sfx.current==Sound.CINDERHEART else 5.3
+			if planar(foe.p-hero).length()>radius:continue
+		return Sound.FIRST_BOSS+foe.boss
+	return depth
+
 func _process(delta):
 	delta=minf(delta,.07)
 	time+=delta
-	sfx.update_music(depth,mode in ["pause","talk","map","journal","dead","debug","controls"],delta)
+	sfx.update_music(score_id(),mode not in ["","listen","win"],delta,mode=="listen")
 	notice_for-=delta
 	if mode=="":
 		# Keep attack windows, wall collisions and the fire front stable on slow frames.

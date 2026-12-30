@@ -9,4 +9,5 @@ if [[ ! -f web/index.pck || ! -f web/index.wasm ]]; then
     "$engine" --headless --import
     "$engine" --headless --export-release Web web/index.html
 fi
+if [[ ! -f web/music/Ninety-Seconds-to-Ash.ogg ]]; then python3 tools/web_music.py web; fi
 exec python3 tools/play.py "$@"

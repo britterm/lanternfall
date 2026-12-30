@@ -116,13 +116,17 @@ func verify_save():
 	var hero=g.hero
 	var before=m.revealed.size()
 	g.debug=false
+	g.sfx.full=true
 	g.save_path="res://output/test.save"
 	g.save_game()
+	g.sfx.full=false
 	g.stats.gold=0
 	g.hero=Vector2.ZERO
 	g.stages=[]
 	g.layouts=[]
 	verify(g.load_game(),"load game")
+	verify(g.sfx.full,"persist full soundtrack preference")
+	g.sfx.full=false
 	verify(g.stats.gold==137 and g.hero==hero and g.stats.seed==seed_id,"hero and inventory save")
 	verify(g.st().wards==[0] and g.st().chests==[2] and g.maze().revealed.size()==before,"torch map and objectives save")
 	g.debug=true
@@ -232,6 +236,7 @@ func verify_story():
 	var wood=g.maze()
 	fight_boss()
 	verify(g.burn>=0 and g.enemies.is_empty(),"ignition")
+	verify(g.sfx.current==g.Sound.ESCAPE and g.sfx.active_key==g.Sound.ESCAPE,"start chase score at detonation")
 	g.travel(0,true)
 	verify(g.depth==4 and g.area=="maze","fire blocks fast travel")
 	# Follow a legal path to the exit under the active fire clock.
@@ -342,5 +347,9 @@ func play():
 	if failed:
 		quit(1)
 		return
+	g.sfx.music_level=0
+	g.sfx.update_music(0,false,1.)
+	g.queue_free()
+	await create_timer(.35).timeout
 	print("PASS: ",checks," adventure assertions")
 	quit()

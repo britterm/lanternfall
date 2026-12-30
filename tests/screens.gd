@@ -52,21 +52,23 @@ func smoke():
 		game.attack(true)
 		game.swing=.28
 		await frame()
-		var player=game.sfx.players[level]
-		assert(game.sfx.current==level and player.playing and player.stream.loop)
+		var player=game.sfx.players[game.sfx.active_key]
+		assert(game.sfx.current==8+level and player.playing and player.stream.loop)
 		if level in [0,2,4]:
 			game.seed_debug(level,"boss")
 			await frame()
+			assert(game.sfx.current==5+level/2)
 			game.hazards.append({"p":game.hero,"time":.6,"fire":level==4})
 			await frame()
 	game.seed_debug(4,"fire")
+	assert(game.sfx.current==13)
 	game.burn=65
 	await frame()
 	game.set_mode("win")
 	await frame()
 	game.sfx.music_level=0
 	game.sfx.update_music(4,true,1.)
-	for player in game.sfx.players:assert(not player.playing)
+	assert(game.sfx.players.is_empty())
 	game.queue_free()
 	await create_timer(.15).timeout
 	print("UI and soundtrack smoke pass complete")

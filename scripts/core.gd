@@ -146,6 +146,7 @@ func save_game():
 	if debug or stats.is_empty() or mode=="dead" or mode=="win":return
 	stats.tracked=tracked
 	stats.music_level=sfx.music_level
+	stats.music_full=sfx.full
 	var f=FileAccess.open(save_path+".tmp",FileAccess.WRITE)
 	if not f:return
 	f.store_var([1,stats,stages,fallen,area,depth,hero,hp,burn,age,sfx.muted])
@@ -169,6 +170,7 @@ func load_game() -> bool:
 	age=data[9]
 	sfx.muted=data[10]
 	sfx.music_level=stats.get("music_level",2)
+	sfx.full=stats.get("music_full",false)
 	for i in range(stats.top+1):ensure_floor(i)
 	enter(data[4],data[5],data[6],false)
 	burn=data[8]
@@ -515,6 +517,7 @@ func start_fire(at=Vector2.ZERO):
 	flash=1.0
 	quake=10
 	sfx.play("blast")
+	sfx.update_music(Sound.ESCAPE,false,.025)
 	for j in 12:
 		burst(screen_pos(at+Vector2(randf_range(-1,1),randf_range(-1,1))),Color("ff8a28"),20)
 	enemies.clear()

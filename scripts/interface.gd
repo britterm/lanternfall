@@ -6,6 +6,7 @@ var panel_sub=""
 var panel_hint=""
 var menu_size=0
 var journal_page=0
+var preview=0
 const INACTIVE=Color("81849b")
 const EDGE=Color("8d6549")
 const COPPER=Color("624338")
@@ -352,7 +353,7 @@ func menus():
 	match mode:
 		"debug":
 			panel_title="Playtest"
-			panel_hint="1-5   Secret rooms     Up / Down   Choose     E   Start"
+			panel_hint="M  Sound test     1-5  Secret rooms      E  Start"
 			panel_sub="Temporary run   /   Your normal save stays safe"
 			row_labels=["Hearth Hall","B4    Deep Caverns","B3    Ancient Ruins","B2    The Rootbound","B1    Ancient Castle","Sky   Dark Woods","Boss   /   Iron Warden","Boss   /   Briar King","Boss   /   Cinderheart","Forest escape"]
 		"shop":
@@ -379,7 +380,7 @@ func menus():
 		"pause":
 			panel_title="Lanternfall"
 			panel_sub="Run %d    /    %s    /    %s"%[stats.seed,FLOORS[depth],clock_text(age)]
-			row_labels=["Resume","Torch map","Journal","Controls","Sound effects|"+("Off" if sfx.muted else "On"),"Music   /   "+sfx.TITLES[depth]+"|"+sfx.VOLUME_LABEL[sfx.music_level],"New run"]
+			row_labels=["Resume","Torch map","Journal","Controls","Sound effects|"+("Off" if sfx.muted else "On"),"Music   /   "+sfx.TITLES[maxi(0,sfx.current)]+"|"+sfx.VOLUME_LABEL[sfx.music_level],"Soundtrack|"+sfx.style_name(),"New run"]
 			if debug:row_labels.append("Playtest menu")
 		"confirm":
 			panel_title="Begin again?"
@@ -491,8 +492,11 @@ func confirm_item():
 				5:
 					sfx.music_level=(sfx.music_level+1)%sfx.MIX.size()
 					save_game()
-				6:set_mode("confirm")
-				7:set_mode("debug")
+				6:
+					sfx.toggle_style()
+					save_game()
+				7:set_mode("confirm")
+				8:set_mode("debug")
 		"confirm":
 			if selected==1:new_run()
 			else:set_mode("pause")
@@ -552,6 +556,7 @@ func draw_ui():
 			"map":map_page()
 			"journal":journal()
 			"controls":controls()
+			"listen":sound_test()
 			_:draw_menu()
 
 func open_map():
@@ -559,6 +564,17 @@ func open_map():
 	map_index=depth
 
 func navigate(key_code):
+	if mode=="debug" and debug and key_code==KEY_M:
+		open_sound_test(maxi(0,sfx.current))
+		return
+	if mode=="listen":
+		match key_code:
+			KEY_ESCAPE,KEY_M:set_mode("debug")
+			KEY_W,KEY_UP:selected=posmod(selected-1,Sound.RETRO.size())
+			KEY_S,KEY_DOWN:selected=(selected+1)%Sound.RETRO.size()
+			KEY_LEFT,KEY_RIGHT,KEY_A,KEY_D:sfx.toggle_style()
+			KEY_E,KEY_ENTER,KEY_KP_ENTER,KEY_SPACE:play_preview(selected)
+		return
 	if mode=="debug" and debug and key_code>=KEY_1 and key_code<=KEY_5:
 		seed_debug(key_code-KEY_1,"secret")
 		return
@@ -617,7 +633,15 @@ func mouse_input(event):
 			selected=cmd
 			if click:confirm_item()
 		elif click:
-			if cmd.begins_with("floor"):map_index=int(cmd.right(1))
+			if cmd=="seek" and sfx.active_key in sfx.players:
+				var ratio=clampf((event.position.x-325.)/252.,0.,.999)
+				sfx.players[sfx.active_key].seek(ratio*Sound.RETRO[preview].get_length())
+			elif cmd.begins_with("listen"):
+				selected=int(cmd.substr(6))
+				play_preview(selected)
+			elif cmd=="style":sfx.toggle_style()
+			elif cmd=="back":set_mode("debug")
+			elif cmd.begins_with("floor"):map_index=int(cmd.right(1))
 			elif cmd.begins_with("quest"):choose_quest(int(cmd.substr(5)))
 			elif cmd=="prev":cycle_quest(-1)
 			elif cmd=="next":cycle_quest(1)
@@ -631,3 +655,63 @@ func mouse_input(event):
 	if click and mode=="":
 		if event.button_index==MOUSE_BUTTON_LEFT:attack(false)
 		if event.button_index==MOUSE_BUTTON_RIGHT:attack(true)
+
+# A/B the same passage without having to keep an encounter alive.
+func open_sound_test(track):
+	set_mode("listen")
+	selected=track
+	preview=track
+	if sfx.music_level==0:sfx.music_level=2
+
+func play_preview(track):
+	if track==preview and sfx.active_key in sfx.players:sfx.players[sfx.active_key].seek(0.)
+	preview=track
+
+func sound_test():
+	frame(20,12,600,335,Color("101121"))
+	text("Sound test",42,27,GOLD,2)
+	text("Esc   Back",596,32,SILVER,1,2)
+	hitboxes.append([Rect2(524,20,81,25),"back"])
+	rule(41,54,556)
+	for i in Sound.TITLES.size():
+		var y=67+17*i
+		if i==selected:
+			box(35,y-4,254,16,Color("3f3044"))
+			box(35,y-4,2,16,GOLD)
+		text("%02d"%(i+1),45,y,GOLD if selected==i else INACTIVE)
+		text(Sound.TITLES[i],72,y,WHITE if selected==i else SILVER)
+		if i==preview:
+			for b in 4:
+				var h=6+round(4*sin(time*9+b*2))
+				box(265+4*b,y+9-h,2,h,DIAMOND)
+		hitboxes.append([Rect2(35,y-4,254,16),"listen"+str(i)])
+	frame(302,63,298,239,Color("19192c"),COPPER)
+	var label=""
+	if preview<5:
+		label=FLOORS[preview]
+		var picture=VAULT_ART[preview]
+		overlay.draw_texture_rect(picture,Rect2(350,90,202,114),false)
+		spr(hero_frame(0),Vector2(451,170),1.12)
+	elif preview<Sound.ESCAPE:
+		label=BOSSES[preview-5]
+		shadow(Vector2(451,193),42)
+		spr("keeper"+str(preview-5),Vector2(451,193+round(2*sin(time*3))),1.07)
+	else:
+		label="Forest escape"
+		for j in range(-3,4):flame(Vector2(451+24*j,192-abs(j)*4),2.6-.3*abs(j),j)
+		spr(hero_frame(int(time*8)%4),Vector2(451,193),1.65)
+	text(label,451,76,GOLD,1,1)
+	text(Sound.TITLES[preview],451,211,WHITE,2 if measure(Sound.TITLES[preview],2)<270 else 1,1)
+	var dur=Sound.RETRO[preview].get_length()
+	var pos=sfx.position()
+	box(325,241,252,4,EDGE)
+	box(325,241,252*pos/dur,4,DIAMOND)
+	diamond(Vector2(325+252*pos/dur,243),4,5,WHITE)
+	hitboxes.append([Rect2(322,233,258,18),"seek"])
+	text(clock_text(floor(pos)),325,251,SILVER)
+	text(clock_text(dur),576,251,SILVER,1,2)
+	frame(360,268,183,24,Color("30283e"),GOLD)
+	text("<    "+sfx.style_name()+"    >",451,276,DIAMOND,1,1)
+	hitboxes.append([Rect2(355,262,190,34),"style"])
+	rule(41,311,556)
+	text("Up / Down   Select       Enter   Play or restart       Left / Right   Change mix",320,324,SILVER,1,1)

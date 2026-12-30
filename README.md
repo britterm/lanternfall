@@ -31,7 +31,7 @@ The new layouts have their own save slot. Older saves are left untouched. Use th
 | T | Attach a torch to nearby masonry or a tree trunk. Face a wall to favor it. Torches are unlimited. |
 | M | Open or close the torch map. Click a quest or use Left and Right to select it. Only its goal pulses pink. Up and Down browse discovered floors. Enter travels to the selected floor’s last light. R returns to Hearth Hall. |
 | Q | View objectives, side quests, equipment, run seed and current floor time. Left and Right page through active quests. |
-| Esc | Close a menu or pause. The pause menu also includes controls and separate controls for music and effects. Press E on the music row to cycle volume. |
+| Esc | Close a menu or pause. Press E on Music to change its volume or on Soundtrack to switch between Retro and Full. |
 
 ## The ascent
 
@@ -55,17 +55,33 @@ Death restarts the current floor with the same layout and resets monsters, chest
 
 ## Original soundtrack
 
-Press a key or click the game to enable browser audio. Music crossfades on floor changes. The pause menu shows the current piece and lets you adjust its volume while keeping combat cues audible.
+[Open Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=1) · [Compare Cinderheart](https://britterm.github.io/lanternfall/?debug=1&listen=8) · [Hear the wildfire chase](https://britterm.github.io/lanternfall/?debug=1&listen=14)
 
-| Floor | Track | Sound |
-| --- | --- | --- |
-| Deep Caverns | [Below the Wick](music/Below-the-Wick.ogg) | Low strings and droplets of glassy percussion |
-| Ancient Ruins | [Procession of Dust](music/Procession-of-Dust.ogg) | Wooden clacks, plucked bass and a lonely brass melody |
-| The Rootbound | [Under the Roots](music/Under-the-Roots.ogg) | Interlocking mallets, flute and sweeping strings |
-| Ancient Castle | [The Hollow Crown](music/The-Hollow-Crown.ogg) | Harpsichord, violin and a monumental organ swell |
-| Dark Woods | [Run Before the Dawn](music/Run-Before-the-Dawn.ogg) | Racing strings, war drums and a brass fanfare |
+Click the game or press a key to enable browser audio. In the playtest selector, press **M** for Sound test. Click a title to play it or use Up, Down and Enter. Click the timeline to seek. Press Left or Right to compare versions at the same moment. Press Esc to return to the selector. Debug links accept `&listen=1` through `&listen=14` and `&mix=full`.
 
-The five instrumental themes were generated with Sound, matched in loudness and edited into repeating stereo loops.
+In normal play, use **Esc → Soundtrack** to choose an edition. Your save remembers the setting. Music volume and sound effects are independent.
+
+* **Retro 16-bit** starts by default. The 14 loops use 4.94 MB in total as compressed mono Ogg files. The arrangements combine layered FM synth and pulse voices with percussion and short sampled textures from the original recordings.
+* **Full stereo** keeps all 14 orchestral recordings. The browser fetches individual tracks on demand and reuses them during the session. Cinderheart's fight also loads the escape cue so the switch can happen at the explosion. If a request fails, the game continues with Retro. Switch back to Full to retry.
+
+| Scene | Theme | Compare | Stereo |
+| --- | --- | --- | --- |
+| Deep Caverns | Below the Wick | [Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=1) | [Ogg](music/Below-the-Wick.ogg) |
+| Ancient Ruins | Procession of Dust | [Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=2) | [Ogg](music/Procession-of-Dust.ogg) |
+| The Rootbound | Under the Roots | [Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=3) | [Ogg](music/Under-the-Roots.ogg) |
+| Ancient Castle | The Hollow Crown | [Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=4) | [Ogg](music/The-Hollow-Crown.ogg) |
+| Dark Woods | Run Before the Dawn | [Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=5) | [Ogg](music/Run-Before-the-Dawn.ogg) |
+| Iron Warden | Iron Liturgy | [Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=6) | [Ogg](music/Iron-Liturgy.ogg) |
+| Briar King | Crown of Thorns | [Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=7) | [Ogg](music/Crown-of-Thorns.ogg) |
+| Cinderheart | Pyre of Wings | [Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=8) | [Ogg](music/Pyre-of-Wings.ogg) |
+| The Prism Maw | Splinter Jaw | [Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=9) | [Ogg](music/Splinter-Jaw.ogg) |
+| Choir of Bones | Rattle the Crypt | [Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=10) | [Ogg](music/Rattle-the-Crypt.ogg) |
+| Widow Bloom | Nectar and Venom | [Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=11) | [Ogg](music/Nectar-and-Venom.ogg) |
+| The Bell Knight | Shattered Vespers | [Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=12) | [Ogg](music/Shattered-Vespers.ogg) |
+| Pale Howler | Moonfang | [Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=13) | [Ogg](music/Moonfang.ogg) |
+| Forest escape | Ninety Seconds to Ash | [Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=14) | [Ogg](music/Ninety-Seconds-to-Ash.ogg) |
+
+The score runs about 20½ minutes in each edition. The original instrumental music was generated with Sound, then mixed and edited for looping. The 95-second escape cue covers the entire 90-second countdown. Use `python3 tools/retro.py music/*.ogg` to render the console mixes from the checked-in tracks with NumPy, FFmpeg and libsndfile. The release was rendered from the corresponding lossless masters.
 
 ## Playtesting
 
@@ -108,11 +124,13 @@ touch output/.gdignore web/.gdignore
 "$engine" --headless --script tests/adventure.gd -- --debug
 "$engine" --headless --script tests/routes.gd
 "$engine" --headless --script tests/screens.gd -- --debug
+"$engine" --headless --script tests/music.gd -- --debug
 "$engine" --headless --export-release Web web/index.html
+python3 tools/web_music.py web
 ```
 
 Godot is distributed under the MIT license. See [Godot license and third-party notices](https://godotengine.org/license/).
 
 ## Publish an update
 
-GitHub Pages serves the `docs/` directory on `main`. After testing a new Web export locally, copy the build with `cp web/index.* docs/`, commit the updated files and push to `main`. Keep `docs/.nojekyll` and `docs/.gdignore` in place.
+GitHub Pages serves the `docs/` directory on `main`. After testing a new Web export locally, copy the build with `cp web/index.* docs/` and stage the standalone stereo assets with `python3 tools/web_music.py docs`, commit the updated files and push to `main`. Keep `docs/.nojekyll` and `docs/.gdignore` in place.
