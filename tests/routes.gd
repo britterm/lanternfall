@@ -15,6 +15,9 @@ func _init():
 			assert(m.secret in m.tiles and m.wall_mark not in m.tiles and m.wall_mark not in m.terrain)
 			assert(m.bridges.size()>0 and m.guards.size()==2 and m.people.size()>=5)
 			assert(m.start in m.revealed)
+			if i==1:
+				assert(Maze.VEIL in m.distances(m.start))
+				assert(m.can_stand(Vector2(Maze.VEIL)+Vector2.LEFT*1.3))
 			if i==3:assert("Dining Hall" in m.room_names and "Throne Room" in m.room_names)
 			for wall in m.torches:
 				assert(wall not in m.tiles and m.torches[wall] in m.tiles)

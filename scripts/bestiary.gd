@@ -16,7 +16,7 @@ const FOES=[
 	["shade",24,1.44,.69,"rend",4]]
 const GROUPS=[[1,5,0,6],[0,9,8,10],[2,7,10,4],[3,8,9,0],[7,4,2,5]]
 const NAMES=["Iron Warden","Briar King","Cinderheart","The Prism Maw","Choir of Bones","Widow Bloom","The Bell Knight","Pale Howler"]
-const HEALTH=[120,260,415,78,123,159,208,235]
+const HEALTH=[110,238,380,72,113,146,191,216]
 const DECKS=[
 	["cleave","tremor","rush","salvo"],
 	["roots","thorns","crush","swipe"],
@@ -40,7 +40,7 @@ static func unit(p,id,level,boss):
 		"flash":0.0,"stun":0.0,"wait":.85,"wind":0.0,"wind_time":0.0,"reach":0.0,
 		"move":"cleave" if boss>=0 else type[4],"target":p,"facing":false,"swing":0.0,
 		"force":4+level if boss>=0 else type[5]+level,"aim":Vector2.DOWN,"charge":0.0,
-		"hit_dir":Vector2.ZERO,"rage":false,"last":"","planned":""}
+		"rays":[],"slow":0.,"dot":0.,"pulse":0.,"venom":false,"hit_dir":Vector2.ZERO,"rage":false,"last":"","planned":""}
 
 static func choose(boss,last):
 	var choices=DECKS[boss].duplicate()
@@ -69,20 +69,31 @@ static func prepare(g,e):
 	elif e.move in BLASTS:
 		e.reach=1.07
 		wind=1.08
-	elif e.move in SHOTS:wind=.84
+	elif e.move in SHOTS:
+		wind=.98
+		e.rays=rays(g,e)
 	elif e.move in ["claw","talon","swipe"]:wind=.55
 	e.wind_time=wind*(.86 if e.rage else 1.0)
 	e.wind=e.wind_time
 	if big:g.sfx.play("guard" if e.move in CHARGES else "step")
 
-static func volley(g,e):
+static func rays(g,e):
+	var result=[]
 	var count=1 if e.move in RANGED else (7 if e.move in ["howl","chime","inferno"] else 3)
-	var speed=4.1 if count==1 else 3.5
-	if e.move=="arrow":speed=5.0
+	var speed=3.7 if count==1 else 3.35
+	if e.move=="arrow":speed=4.3
 	for i in count:
 		var angle=(i-(count-1)*.5)*(.36 if count==3 else TAU/count)
-		g.shots.append({"p":e.p,"dir":e.aim.rotated(angle),"speed":speed,"source":e,
-			"force":maxi(2,e.force-1),"life":1.95,"style":e.move})
+		var dir=e.aim.rotated(angle)
+		var reach=speed*1.95
+		if g.area=="maze":reach=g.maze().ray_length(e.p,e.p+dir*reach)
+		result.append({"dir":dir,"speed":speed,"distance":reach})
+	return result
+
+static func volley(g,e):
+	for ray in e.rays:
+		g.shots.append({"p":e.p,"dir":ray.dir,"speed":ray.speed,"source":e,
+			"force":maxi(2,e.force-1),"life":ray.distance/ray.speed,"style":e.move})
 	g.sfx.play("slash")
 
 static func release(g,e,visible,d):
@@ -110,6 +121,9 @@ static func release(g,e,visible,d):
 			g.harm(e.force+(1 if e.move in SHOCK else 0),e)
 
 static func tick(g,e,dt):
+	if e.slow>0:
+		e.slow-=dt
+		if e.wind<=0 and e.stun<=0:dt*=.52
 	var d=g.planar(g.hero-e.p).length()
 	e.flash=maxf(0,e.flash-dt)
 	e.swing=maxf(0,e.swing-dt)
@@ -120,7 +134,7 @@ static func tick(g,e,dt):
 	if e.charge>0:
 		e.charge-=dt
 		var n=g.step_pos(e.p,g.from_plane(e.aim,1.0),dt*8.0)
-		if d<=1.07:
+		if d<=1.07 and (g.area!="maze" or g.maze().clear_path(e.p,g.hero)):
 			e.charge=0
 			g.harm(e.force+1,e)
 		elif n.distance_to(e.p)<.001:e.charge=0
@@ -172,11 +186,15 @@ static func tick(g,e,dt):
 
 static func fly(g,dt):
 	for shot in g.shots.duplicate():
+		var from=shot.p
+		var dest=from+g.from_plane(shot.dir*shot.speed*minf(dt,shot.life))
 		shot.life-=dt
-		shot.p+=g.from_plane(shot.dir*shot.speed*dt)
-		if shot.life<=0 or (g.area=="maze" and Vector2i(shot.p.round()) not in g.maze().tiles):
+		var contact=Geometry2D.get_closest_point_to_segment(g.planar(g.hero-from),Vector2.ZERO,g.planar(dest-from))
+		var hit=from+g.from_plane(contact)
+		var clear=g.area!="maze" or g.maze().clear_path(from,dest)
+		if clear and g.planar(g.hero-hit).length()<.34 and (g.area!="maze" or g.maze().clear_path(hit,g.hero)):
 			g.shots.erase(shot)
-		elif g.planar(g.hero-shot.p).length()<.34:
-			g.shots.erase(shot)
-			g.harm(shot.force,shot.source)
+			g.harm(shot.force,shot.source,true)
 			if g.mode=="dead":return
+		elif not clear or shot.life<=0:g.shots.erase(shot)
+		else:shot.p=dest

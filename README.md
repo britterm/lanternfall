@@ -26,16 +26,19 @@ The new layouts have their own save slot. Older saves are left untouched. Use th
 | E or Enter | Interact, talk, confirm a menu choice or open a door. |
 | J or left click | Quick slash. A nearby foe in reach is targeted automatically. |
 | K or right click | Heavy sweep. Use it against a stunned foe. |
-| Space | Tap to parry as the attack cue or incoming projectile turns teal. The final 180 ms before impact count. Early or late blocks give no damage reduction. |
+| Space | Tap to parry as the attack cue or incoming projectile turns teal. The final 250 ms before impact count. Early or late blocks give no damage reduction. |
 | H | Drink a tonic to restore six health. |
-| T | Attach a torch to nearby masonry or a tree trunk. Face a wall to favor it. Torches are unlimited. |
-| M | Open or close the torch map. Click a quest or use Left and Right to select it. Only its goal pulses pink. Up and Down browse discovered floors. Enter travels to the selected floor’s last light. R returns to Hearth Hall. |
+| Shift | Hold while moving to sprint. |
+| F | Roll in the movement direction or along your facing. You are invulnerable for 0.4 seconds. Watch the teal recharge bar. |
+| P | Create a round-trip portal in the maze and step into Hearth Hall. Press E on the center circle to return to the same spot. Portals close during the fire. |
+| L | Attach a torch to nearby masonry or a tree trunk. Face a wall to favor it. Torches are unlimited. |
+| M | Open or close the torch map. Click a quest or use Left and Right to select it. Only its goal pulses pink. Up and Down browse discovered floors. Enter closes the map. |
 | Q | View objectives, side quests, equipment, run seed and current floor time. Left and Right page through active quests. |
 | Esc | Close a menu or pause. Press E on Music to change its volume or on Soundtrack to switch between Retro and Full. |
 
 ## The ascent
 
-Speak to Orin for advice on the Warden, then take the south door to meet Corin. Activate three crystal wards on each underground floor to open its far gate. Only fixed torchlight records paths. The lantern travels with you and a few wall sconces reveal distant chests. A torch left on a wall also gives you a return point on the adjacent walkable tile.
+Speak to Orin for advice on the Warden, then take the south door to meet Corin. Activate three crystal wards on each underground floor to open its far gate. Only fixed torchlight records paths. The lantern travels with you and a few wall sconces reveal distant chests. Each floor you enter adds a labeled doorway to Hearth Hall. Step through a doorway to return to that floor’s entrance. Only one portal can be open at a time. Returning to its floor through another entrance closes the link.
 
 | Floor | Landmark | Route onward |
 | --- | --- | --- |
@@ -49,7 +52,13 @@ Each floor has four regular enemy types, including a ranged attacker. Watch how 
 
 Talk to scouts at junctions for a trail of blue sparks. Some strangers share a treasure location and others may attack. Free a captive by defeating both guards, then speak to the captive to collect the reward. The 20 side quests include five treasure hunts and five hidden rooms. Follow a storyteller's clue to a gold wall marking and press **E** beside it. Each hidden keeper drops a different permanent relic that binds to your lantern automatically.
 
-The shop buys and sells supplies and improves your lantern and health. Quest rewards unlock new armory equipment. Select a weapon or armor there to equip it, then spend ore to upgrade the equipped piece.
+After defeating the Choir of Bones in the Ancient Ruins, collect the skeleton key in the center of the crypt. Its inscription hints at another hidden room on that floor.
+
+## Gear
+
+Find 14 weapons and 12 armor sets through quests, chests and monster drops. Armed enemies drop gear more frequently. New finds go to the armory. Spears and forks thrust farther, knives strike quickly and heavy weapons swing in a wide arc. Frost slows pursuit, fire and poison deal damage over time, and lightning can jump to another visible target. Armor perks include faster movement, resistance to fire or incoming shots, improved healing and a shorter roll cooldown.
+
+In the shop or armory, click a category and scroll with the wheel, or use Left and Right for categories and Up and Down for items. Select a row to preview it, then click the action below the preview or press E. The armory can upgrade any owned piece for ore. The shop sells supplies and lantern and health upgrades and pays gold for spare gear. Starting gear and equipped items stay out of the sale list.
 
 Death restarts the current floor with the same layout and resets monsters, chests, player lights and wards. Gold, ore, amber and tonics drop in a pack. Your gear, upgrades and quests survive. A death in a separate boss room leaves the pack outside its gate so you can retrieve it before reopening the room. Each bag has its own countdown of 90 seconds plus 1.35 seconds per step on the shortest recovery route. Follow the teal guide, find the pack icon on the map and press E to collect it. Menus pause play and timers.
 
@@ -59,10 +68,10 @@ Death restarts the current floor with the same layout and resets monsters, chest
 
 Click the game or press a key to enable browser audio. In the playtest selector, press **M** for Sound test. Click a title to play it or use Up, Down and Enter. Click the timeline to seek. Press Left or Right to compare versions at the same moment. Press Esc to return to the selector. Debug links accept `&listen=1` through `&listen=14` and `&mix=full`.
 
-In normal play, use **Esc → Soundtrack** to choose an edition. Your save remembers the setting. Music volume and sound effects are independent.
+In normal play, use **Esc → Soundtrack** to choose an edition. Your save remembers the setting. Music volume and sound effects are independent. **Light audio** defaults to on in the browser and limits overlapping effects, with one of four voices reserved for defensive cues. The browser decodes music outside the Godot game loop and streams the current track. Both editions support seeking.
 
 * **Retro 16-bit** starts by default. The 14 loops use 4.94 MB in total as compressed mono Ogg files. The arrangements combine layered FM synth and pulse voices with percussion and short sampled textures from the original recordings.
-* **Full stereo** keeps all 14 orchestral recordings. The browser fetches individual tracks on demand and reuses them during the session. Cinderheart's fight also loads the escape cue so the switch can happen at the explosion. If a request fails, the game continues with Retro. Switch back to Full to retry.
+* **Full stereo** keeps all 14 orchestral recordings. The browser fetches individual tracks on demand. Cinderheart's fight also loads the escape cue so the switch can happen at the explosion. If a request fails, the game continues with Retro. Switch back to Full to retry.
 
 | Scene | Theme | Compare | Stereo |
 | --- | --- | --- | --- |
@@ -95,12 +104,14 @@ The score runs about 20½ minutes in each edition. The original instrumental mus
 | Guardians | [Iron Warden](https://britterm.github.io/lanternfall/?debug=1&level=1&at=boss) · [Briar King](https://britterm.github.io/lanternfall/?debug=1&level=3&at=boss) · [Cinderheart](https://britterm.github.io/lanternfall/?debug=1&level=forest&at=boss) |
 | Timed escape | [Forest fire](https://britterm.github.io/lanternfall/?debug=1&level=forest&at=fire) |
 
-Press **1–5** in the F1 selector to enter that floor’s secret fight. For direct jumps, append one of the following options to a numbered debug level URL.
+Press **1–5** in the F1 selector to enter that floor’s secret fight, **R** for ranged parry practice or **G** to try all gear. For direct jumps, append one of the following options to a numbered debug level URL.
 
 | Visit | Option |
 | --- | --- |
 | People | `&at=guide`, `&at=rumor`, `&at=impostor`, `&at=rescue`, `&at=cache` |
 | Hidden wall or keeper | `&at=rune`, `&at=secret` |
+| Equipment and combat | `&at=armory`, `&at=shop`, `&at=gates`, `&at=range` |
+| Ruins on level 2 | `&at=key`, `&at=wall`, `&at=ante`, `&at=tribute` |
 | Terrain | `&at=bridge` |
 | Castle rooms on level 4 | `&at=dining`, `&at=library`, `&at=throne` |
 
@@ -112,7 +123,7 @@ For desktop testing use Godot's user arguments. This example opens the fire chas
 
 ## Project and tests
 
-The runnable project uses the checked-in artwork. No external asset packages are required. To regenerate the original sprites, rooms and pixel lettering from their drawing code, run `python3 tools/paint.py` and `python3 tools/letters.py` with Pillow installed.
+The runnable project uses the checked-in artwork. No external asset packages are required. The two bestiary sheets in `art/bestiary.png` and `art/keepers.png` are original ImageGen artwork. Godot downsamples them during import. To regenerate the original sprites, rooms and pixel lettering from their drawing code, run `python3 tools/paint.py` and `python3 tools/letters.py` with Pillow installed.
 
 From the project root, replace the engine path as needed. The adventure test simulates state transitions, combat, trading, saves, lighting, death, field quests, all eight boss fights and escape. It moves directly to some objectives. The route tests check generated layouts and wall boundaries. These tests do not measure human completion times. The journal timer is intended for tuning the 10–15 minute target.
 
@@ -133,4 +144,4 @@ Godot is distributed under the MIT license. See [Godot license and third-party n
 
 ## Publish an update
 
-GitHub Pages serves the `docs/` directory on `main`. After testing a new Web export locally, copy the build with `cp web/index.* docs/` and stage the standalone stereo assets with `python3 tools/web_music.py docs`, commit the updated files and push to `main`. Keep `docs/.nojekyll` and `docs/.gdignore` in place.
+GitHub Pages serves the `docs/` directory on `main`. After testing a new Web export locally, copy the build with `cp web/index.* docs/` and stage both audio editions with `python3 tools/web_music.py docs`, commit the updated files and push to `main`. Keep `docs/.nojekyll` and `docs/.gdignore` in place.

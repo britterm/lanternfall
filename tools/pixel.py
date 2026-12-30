@@ -288,6 +288,12 @@ def knight(frame,facing,blade=0,armor=0):
     pal={'x':ink,'o':coal,'n':'44476b','s':'7685a0','p':'abbdd0','w':'eef6f5','t':'1b606f','c':'26b8bb','l':'73f3dd','d':'962f38','r':'ed4a39','h':'ff9650','y':honey,'a':gold,'b':rust}
     if armor==1:pal.update(n='273454',s='4b6588',p='83a2b8',w='cfefff',y='a9fff5')
     if armor==2:pal.update(n='833b2d',s='c17536',p='ffbd67',w='fff2ae',y='fefcdf')
+    if armor>=3:
+        fabric=['73eac6','ef6848','92deff','86bd51','aa8df3','b6bace','ff9137','e99ae1','62cf9c'][armor-3]
+        plate=['429788','984b55','5481be','727e4c','7553bd','687888','a94730','9a5e9c','398367'][armor-3]
+        trim=['f4dfb1','ffb04d','b5ffff','fed367','f5d2ff','fac980','ffd063','fff4ce','dbfba4'][armor-3]
+        pal.update(n=tint(plate,.5),s=plate,p=tint(plate,1.46),w=trim,y=trim,a=fabric,
+                   d=tint(fabric,.44),r=fabric,h=trim,t=tint(fabric,.45),c=fabric,l=trim)
     pixelgrid('''
     ..........xxxxxx........
     .......xxxrrrrhrxx......
@@ -327,6 +333,26 @@ def knight(frame,facing,blade=0,armor=0):
         box(12,y+13,14,6,'697a95');box(13,y+13,11,4,steel);box(17,y+13,2,5,gold)
         box(13,y+24,11,9,'1b606f');box(15,y+24,7,8,'24919c')
         gem(18,y+28,3,3,honey);gem(18,y+28,1,2,teal)
+    if armor>=3:
+        if facing:
+            metal(12,y+23,13,10,tint(fabric,.67),fabric,ink)
+            gem(18,y+28,4,4,trim);gem(18,y+28,2,3,plate)
+        for a in [-1,1]:
+            u=19+a*9
+            if armor in [4,8,9]:
+                poly([(u-3*a,10+y),(u+5*a,y+1),(u+5*a,10+y),(u,14+y)],ink)
+                poly([(u-2*a,10+y),(u+4*a,y+4),(u+3*a,10+y),(u,12+y)],trim)
+                line((u,11+y),(u+3*a,8+y),gold)
+            elif armor in [3,5,7]:
+                for j in range(3):
+                    line((u,y+13+j*2),(u+a*(6-j),y+6+j*3),ink,4)
+                    line((u,y+13+j*2),(u+a*(6-j),y+6+j*3),fabric if j==1 else trim,2)
+            else:
+                for j in range(3):
+                    gem(u-a*j*3,y+9-j,3,5,ink);gem(u-a*j*3,y+9-j,2,4,trim)
+            metal(u-3,y+23,8,5,plate,trim,ink)
+            if armor in [6,8,11]:gem(u,y+24,3,4,fabric);gem(u,y+24,1,2,trim)
+        gem(19,11+y,4,4,ink);gem(19,11+y,3,3,trim);gem(19,11+y,1,2,plate)
     # The lantern
     x=7;y=31+y
     oval(x,y-3,3,4,ink);box(x-4,y-3,9,10,ink)

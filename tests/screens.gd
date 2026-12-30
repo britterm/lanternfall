@@ -23,6 +23,24 @@ func smoke():
 	for screen in ["","debug","shop","armory","pause","controls","journal","confirm"]:
 		game.set_mode(screen)
 		await frame()
+	for i in 10:
+		game.set_mode("debug")
+		game.selected=i
+		await frame()
+	for place in ["shop","armory"]:
+		game.seed_debug(4,place)
+		for i in 3:
+			game.browse(i)
+			for j in game.goods().size():
+				game.selected=j
+				await frame()
+	for place in ["key","wall","ante","tribute"]:
+		game.seed_debug(1,place)
+		await frame()
+	game.seed_debug(0,"range")
+	game.Beasts.prepare(game,game.enemies[0])
+	game.dodge()
+	await frame()
 	game.enter("passage",0,game.BROTHER)
 	game.meet(2)
 	await frame()

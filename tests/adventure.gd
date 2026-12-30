@@ -39,9 +39,9 @@ func verify_fight():
 	verify(g.hp==g.max_hp() and e.stun>1,"in-window parry stuns and prevents damage")
 	e.stun=0
 	g.guard_cd=0
-	e.wind=.215
+	e.wind=.285
 	g.parry()
-	tick(.24)
+	tick(.31)
 	verify(g.hp==g.max_hp()-4 and e.stun<=0,"early parry takes full damage")
 	g.hurt_cd=0
 	g.guard_cd=0
@@ -170,9 +170,10 @@ func verify_story():
 		use(v)
 		close_dialog()
 	use(g.SHOP)
-	g.exchange(0)
+	g.transaction()
 	verify(g.stats.potions==4 and g.stats.gold==12,"purchase")
-	g.exchange(6)
+	g.selected=6
+	g.transaction()
 	verify(g.stats.potions==3 and g.stats.gold==18,"sale")
 	g.set_mode("")
 	use(g.SOUTH)
@@ -209,7 +210,8 @@ func verify_story():
 			if i==0:
 				verify(g.stats.key and g.area=="hall","Warden key delivered")
 				use(g.ARMORY)
-				g.exchange(6)
+				g.browse(2)
+				g.transaction()
 				verify(g.power()==5,"forge upgrade")
 				g.set_mode("")
 				use(g.NORTH)
@@ -217,11 +219,14 @@ func verify_story():
 				g.open_map()
 				g.navigate(KEY_DOWN)
 				g.navigate(KEY_ENTER)
-				verify(g.depth==0 and g.hero==Vector2(m.last),"travel back to latest torch")
-				g.open_map()
-				g.navigate(KEY_UP)
-				g.navigate(KEY_ENTER)
-				verify(g.depth==1 and g.stats.top==1,"travel to discovered floor")
+				verify(g.depth==1 and g.hero==Vector2(g.maze().start),"map selection does not teleport")
+				g.portal()
+				verify(g.area=="hall","portal to hall")
+				use(g.SHORTCUTS[0])
+				verify(g.depth==0 and g.hero==Vector2(m.start),"floor door to start")
+				g.portal()
+				use(g.SHORTCUTS[1])
+				verify(g.depth==1 and g.stats.top==1,"new shortcut appears on discovery")
 		if i==2:
 			g.travel(0,true)
 			use(g.SOUTH)
@@ -229,7 +234,9 @@ func verify_story():
 			close_dialog()
 			g.travel(0,true)
 			use(g.ARMORY)
-			g.exchange(2)
+			for k in g.goods().size():
+				if g.goods()[k].id==2:g.selected=k
+			g.transaction()
 			verify(g.stats.weapon==2 and g.stats.quests[2]==2,"sister rescue and armory exchange")
 			g.travel(3)
 	verify(g.depth==4,"surface")
@@ -321,11 +328,143 @@ func verify_encounters():
 		fight_boss()
 		close_dialog()
 		verify(level in g.stats.relics and g.stats.quests[key+1]==2 and not g.st().boss,"bound relic independent from main boss")
+		if level==1:
+			verify(not g.stats.bone_key,"key drops separately from relic")
+			use(g.CENTER)
+			close_dialog()
+			verify(g.stats.bone_key,"pick up skeleton key")
 		use(g.SOUTH)
 		verify(g.area=="maze" and g.hero==Vector2(m.secret),"return through rune")
 		g.fall("Test relic")
 		verify(level in g.stats.relics,"relic persists after death")
 	print("All field quests and secret rooms verified")
+
+func verify_loadout():
+	g.seed_debug(4,"armory")
+	verify(g.goods().size()==14,"weapon collection")
+	g.selected=9
+	g.transaction()
+	verify(g.stats.weapon==9,"equip from scrolled list")
+	g.browse(1)
+	verify(g.goods().size()==12,"armor collection")
+	g.selected=5
+	g.transaction()
+	verify(g.stats.armor==5 and g.hero_frame(0)=="suit5_0","armor changes the sprite")
+	g.browse(2)
+	g.selected=9
+	g.transaction()
+	verify(g.stats.blades[9]==1 and g.stats.ore==9,"upgrade from library")
+	g.set_mode("shop")
+	for category in [1,2]:
+		g.browse(category)
+		var worn=g.stats.weapon if category==1 else g.stats.armor
+		var rows=g.goods()
+		verify(rows.all(func(item):return item.id!=0 and item.id!=worn),"equipped and starter protected")
+		var first=rows[0]
+		var coins=g.stats.gold
+		g.transaction()
+		verify(g.stats.gold==coins+first.price and g.goods().size()==rows.size()-1,"sell gear")
+	g.seed_debug(0)
+	var hits=0
+	for id in 60:
+		if g.Gear.offer(g,id,true)!="":hits+=1
+	verify(hits>=26 and -1 not in g.stats.blades.slice(3),"armed drops are common")
+	g.seed_debug(0,"boss")
+	var foe=g.enemies[0]
+	g.hero=foe.p+Vector2(100,0)
+	g.face=Vector2.LEFT
+	g.heavy=false
+	var life=foe.hp
+	g.strike()
+	verify(foe.hp==life,"sword cannot reach")
+	g.stats.blades[3]=0
+	g.stats.weapon=3
+	g.strike()
+	verify(foe.hp<life and foe.slow>0,"pike reaches and chills")
+	for id in [4,5]:
+		life=foe.hp
+		g.stats.weapon=id
+		g.Gear.enchant(g,foe,10)
+		for i in 250:g.Gear.affliction(g,foe,1./60)
+		verify(life-foe.hp==(6 if id==4 else 10),"fire and venom tick damage")
+	g.spawn(foe.p+Vector2(48,0),10)
+	g.stats.weapon=6
+	var other=g.enemies[-1]
+	g.Gear.enchant(g,foe,10)
+	verify(other.hp==other.max-5,"chain lightning")
+	g.hurt_cd=0
+	g.stats.armor=5
+	g.stats.plates[5]=0
+	g.harm(7,foe,true)
+	verify(g.hp==g.max_hp()-3,"projectile resistance")
+
+func verify_actions():
+	g.seed_debug(0,"boss")
+	g.hurt_cd=0
+	g.navigate(KEY_F)
+	var p=g.hero
+	g.harm(3)
+	tick(.35)
+	g.harm(3)
+	verify(g.hp==g.max_hp() and g.hero!=p and g.roll>0,"roll protects through the final frames")
+	tick(.07)
+	g.dodge()
+	verify(g.roll<=0 and g.roll_cd>0,"roll must recharge")
+	g.harm(3)
+	verify(g.hp==g.max_hp()-3,"invulnerability expires")
+	var foe=g.enemies[0]
+	for attack in ["salvo","howl"]:
+		foe.planned=attack
+		g.Beasts.prepare(g,foe)
+		g.Beasts.volley(g,foe)
+		verify(foe.rays.size()==(3 if attack=="salvo" else 7) and g.shots.size()==foe.rays.size(),"ray count")
+		for i in g.shots.size():verify(g.shots[i].dir==foe.rays[i].dir,"ray matches shot direction")
+		g.shots.clear()
+	g.seed_debug(0)
+	var m=g.maze()
+	m.tiles={Vector2i.ZERO:true,Vector2i.ONE:true,Vector2i(2,0):true}
+	verify(not m.clear_path(Vector2.ZERO,Vector2.ONE),"closed diagonal corner blocks rays")
+	verify(m.ray_length(Vector2.ZERO,Vector2(2,0))<.5,"ray stops at wall face")
+	foe=g.enemies[0]
+	foe.p=Vector2.ZERO
+	foe.move="arrow"
+	foe.aim=Vector2.RIGHT
+	foe.rays=g.Beasts.rays(g,foe)
+	g.hero=Vector2(2,0)
+	g.hurt_cd=0
+	g.Beasts.volley(g,foe)
+	g.Beasts.fly(g,.5)
+	verify(g.shots.is_empty() and g.hp==g.max_hp(),"projectile cannot skip a wall on a slow frame")
+	g.seed_debug(1,"rune")
+	var at=g.hero
+	g.enemies[0].hp-=4
+	var hurt=g.enemies[0].hp
+	g.navigate(KEY_P)
+	verify(g.area=="hall" and g.hero==g.CENTER,"place portal")
+	g.debug=false
+	g.save_game()
+	verify(g.load_game() and g.nearest()[1].begins_with("Portal"),"portal survives save and load")
+	g.debug=true
+	g.navigate(KEY_E)
+	verify(g.hero==at and g.depth==1 and g.enemies[0].hp==hurt and g.stats.portal.is_empty(),"round trip preserves expedition")
+	g.seed_debug(1,"wall")
+	g.stats.bone_key=false
+	g.hero=Vector2(g.Maze.VEIL)+Vector2.LEFT*1.25
+	tick(.02)
+	verify(g.area=="ante","walk through illusion")
+	use(g.NORTH)
+	verify(g.area=="ante" and g.mode=="talk","archive requires key")
+	close_dialog()
+	g.stats.bone_key=true
+	use(g.NORTH)
+	verify(g.area=="memorial" and g.stats.archive,"unlock archive")
+	use(Vector2(320,157))
+	verify(g.mode=="talk" and "Xavier" in g.dialog[0],"inspect tapestry")
+	close_dialog()
+	use(g.SOUTH)
+	use(g.SOUTH)
+	verify(g.area=="maze" and g.depth==1 and g.maze().can_stand(g.hero),"leave archive safely")
+	print("Dodge, volley walls, portal, equipment and archive verified")
 
 func play():
 	if "--debug" not in OS.get_cmdline_user_args():
@@ -344,6 +483,8 @@ func play():
 	verify_mounts()
 	verify_story()
 	verify_encounters()
+	verify_loadout()
+	verify_actions()
 	if failed:
 		quit(1)
 		return

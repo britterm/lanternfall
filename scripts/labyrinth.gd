@@ -1,5 +1,6 @@
 extends RefCounted
 ## One unit is the width of a diagonal corridor. All simulation uses unprojected tiles.
+const VEIL=Vector2i(-36,0)
 const DIRS = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 const RADII = [37,39,38,43,26]
 var level: int
@@ -95,6 +96,26 @@ func _init(index: int, seed_value: int = 5401):
 	solid_props()
 	if index==4:forest_distance=distances(Vector2i.ZERO)
 	populate(order)
+	# Carve after population so the fixed annex never moves seeded quest sites.
+	if level==1:
+		var row=0
+		for y in [0,1,-1,2,-2]:
+			var free=true
+			for x in range(-32,-26):
+				var tile=Vector2i(x,y)
+				if tile==wall_mark or tile in torches:free=false
+			if free and Vector2i(-27,y) in tiles:
+				row=y
+				break
+		for x in range(-38,-26):
+			open_annex(Vector2i(x,0 if x< -32 else row))
+		for y in range(mini(0,row),maxi(0,row)+1):open_annex(Vector2i(-32,y))
+
+func open_annex(n):
+	tiles[n]=true
+	terrain.erase(n)
+	blocked.erase(n)
+	furniture.erase(n)
 
 func pick(items):
 	return items[rng.randi_range(0,items.size()-1)]
@@ -405,6 +426,14 @@ func light(p: Vector2i):
 				if not pair.is_empty():mount(pair[0],pair[1])
 				if p in revealed:return
 
+		# Deep rooms and pillars can hide every wall from the exact tile.
+		# Preset lights may use a reachable side wall around a corner.
+		for cell in distances(p,4):
+			if cell not in tiles:continue
+			for side in DIRS:
+				var wall=cell+side
+				if (Vector2(cell)+Vector2(side)*.5).distance_squared_to(Vector2(p))<=24 and mount(wall,cell):return
+
 func mount(wall: Vector2i, p: Vector2i) -> bool:
 	if wall in terrain or wall in blocked or wall==wall_mark or wall in tiles or wall in torches or p not in tiles or wall.distance_squared_to(p)!=1:return false
 	torches[wall]=p
@@ -426,11 +455,34 @@ func can_stand(pos: Vector2) -> bool:
 			if not tiles.has(Vector2i((pos+Vector2(x,y)).round())): return false
 	return true
 
+# Supercover grid traversal in tile space. Touching two corners simultaneously
+# must test both side cells, even between frames at high projectile speeds.
+func ray_length(a: Vector2, b: Vector2) -> float:
+	var cell=Vector2i(a.round())
+	if cell not in tiles:return 0.
+	var distance=a.distance_to(b)
+	if distance<.00001:return distance
+	var v=(b-a)/distance
+	var step=Vector2i(v.sign())
+	var period=Vector2(absf(1./v.x) if v.x else INF,absf(1./v.y) if v.y else INF)
+	var next=(Vector2(.5,.5)+(Vector2(cell)-a)*v.sign())*period
+	while minf(next.x,next.y)<=distance:
+		var at=minf(next.x,next.y)
+		var cross_x=next.x<=at+.00001
+		var cross_y=next.y<=at+.00001
+		if cross_x and cross_y:
+			if cell+Vector2i(step.x,0) not in tiles or cell+Vector2i(0,step.y) not in tiles:return maxf(0.,at-.001)
+		if cross_x:
+			cell.x+=step.x
+			next.x+=period.x
+		if cross_y:
+			cell.y+=step.y
+			next.y+=period.y
+		if cell not in tiles:return maxf(0.,at-.001)
+	return distance
+
 func clear_path(a: Vector2, b: Vector2) -> bool:
-	var samples=ceili(a.distance_to(b)*5)
-	for i in range(1,samples):
-		if not tiles.has(Vector2i(a.lerp(b,float(i)/samples).round())): return false
-	return true
+	return ray_length(a,b)>=a.distance_to(b) and Vector2i(b.round()) in tiles
 
 func variant(n: Vector2i) -> String:
 	return str(absi(hash(Vector3i(n.x,n.y,level)))%5)

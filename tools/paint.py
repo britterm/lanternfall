@@ -60,7 +60,8 @@ for v in range(8):
     for x,y in [(44,19),(23,30),(62,31),(15,46),(74,46),(42,40),(29,54),(59,55),(44,61)]:
         rock(x,y,r(13,20),r(11,21),pick(['5e5682','544b73','49425f','484966']))
     if v in [1,4]:
-        for a in range(-1,2):crystal(45+a*7,28+abs(a)*4,25-abs(a)*9,'9369ff','eda4fa')
+        for a in range(-1,2):crystal(45+a*7,31+abs(a)*4,25-abs(a)*9,'9369ff','eda4fa')
+        for a in [-1,1,0]:rock(44+a*9,33+abs(a)*3,7,4,'675680')
     sprite('wall0'+str(v))
     canvas(88,44)
     ground('514332')
@@ -119,9 +120,14 @@ for kind in ['shards','stalagmite','geode','bones','shrooms','fern','flowers','b
     x=24;y=47
     if kind in ['fern','flowers','shrooms']:plant(x,y,kind)
     elif kind in ['shards','geode','stalagmite']:
+        if kind!='stalagmite':
+            oval(24,48,16,5,ink)
+            rock(24,47,15,6,'564961')
         for a in [-1,1,0]:
             if kind=='stalagmite':rock(x+a*7,y,7,29-abs(a)*14,slate)
-            else:crystal(x+a*7,y-3,26-abs(a)*11,'bd78fa' if kind=='geode' else teal,'9ffdfb')
+            else:crystal(x+a*7,y,26-abs(a)*11,'bd78fa' if kind=='geode' else teal,'9ffdfb')
+        if kind!='stalagmite':
+            for a in [-1,1,0]:rock(24+a*9,47,6,3+abs(a)*2,'59516e')
     elif kind=='bones':
         for i in range(5):
             u=x+r(-15,11);v=y+r(-7,3)
@@ -585,6 +591,102 @@ for lv in range(5):
             poly([(x-4,4+abs(j)*2),(x+1,9),(x+4,20-abs(j)),(x-1,15)],gold)
             line((x-3,6),(x+2,16),pale)
     sprite('rune'+str(lv))
+
+# The hand is free for the live weapon pivot and dodge frames.
+for armor in range(12):
+    for f in range(8):
+        knight(f%4,f//4,-1,armor)
+        sprite('suit%d_%d'%(armor,f))
+
+# All weapons share the same grip origin (20, 57). The forge and combat
+# use the same silhouettes so a dropped item is recognizable in either view.
+for i,edge in enumerate(['cce6ff','e9b878','fff5a0','85e6ff','ff783d','a3f76d','eeb3ff','ffe3a0','68c9ff','ffac37','7ee39c','cb95ff','ff6446','ceadff']):
+    canvas(41,72)
+    dark=tint(edge,.36);mid=tint(edge,.7);lite=tint(edge,1.45)
+    handle='844432' if i in [0,1,4,7,12] else '493857'
+    long=i in [3,6,7,12]
+    short=i in [5,13]
+    metal(17,15,7,53,ink,ink,ink)
+    metal(18,15,5,53,handle,gold,ink)
+    box(19,17,1,48,tint(handle,1.8))
+    for y in [29,32,39,42,45,62,66]:
+        metal(17,y,7,3,gold,pale,rust)
+    gem(20,67,5,5,ink);gem(20,67,4,4,gold);gem(20,67,2,3,edge)
+    for y in range(51,62,3):line((18,y+1),(22,y),tint(handle,1.6))
+    if i in [1,4]:
+        for a in [-1,1] if i==4 else [1]:
+            def blade(points,c):poly([(20+x*a,y) for x,y in points],c)
+            blade([(0,10),(10,7),(15,1),(20,12),(20,23),(15,34),(11,27),(0,23)],ink)
+            blade([(0,12),(12,8),(15,5),(18,12),(18,22),(15,30),(10,25),(0,22)],edge)
+            blade([(0,12),(12,8),(14,13),(14,22),(11,25),(0,22)],dark)
+            blade([(0,13),(11,10),(14,14),(10,20),(0,18)],mid)
+            stroke([(20+a*15,6),(20+a*18,14),(20+a*18,21),(20+a*15,28)],lite,2)
+            for y in [14,18]:gem(20+8*a,y,2,2,edge)
+        if i==1:metal(10,11,10,12,'4b5272',silver,deep)
+        gem(20,17,7,15,ink);gem(20,17,6,13,gold);gem(20,17,4,10,rust);gem(20,17,3,6,edge)
+        gem(19,15,1,2,lite)
+    elif i==11:
+        for x in [4,11,25,32]:
+            metal(x-2,4,9,25,ink,ink,ink)
+            metal(x-1,6,7,21,mid,edge,dark)
+            for y in [8,20]:metal(x-1,y,7,3,gold,honey,rust)
+        gem(20,16,11,16,ink);gem(20,16,9,14,gold);gem(20,16,7,11,deep)
+        stroke([(23,8),(17,16),(22,16),(18,23)],edge,3)
+    elif i==10:
+        stroke([(20,28),(12,23),(11,11),(20,5),(30,7),(36,13),(33,24)],ink,10)
+        stroke([(20,28),(12,23),(11,11),(20,5),(30,7),(36,13),(33,24)],mid,6)
+        stroke([(18,28),(9,23),(8,10),(20,2),(30,4),(38,13),(33,24)],lite,2)
+        for y in [19,24,29]:gem(16,y,7,2,edge)
+        poly([(31,21),(36,22),(30,29)],edge)
+    else:
+        offset=10 if short else 0
+        height=22 if long else 48
+        curve=8 if i in [2,9,12] else 0
+        wide=4 if short or i in [3,6,7] else 7 if i in [8,12] else 5
+        def blade(points,c):poly([(20+x,y+offset if y<25 and short else y) for x,y in points],c)
+        blade([(0,height+2),(-wide-1,height),(-wide-1,14),(-curve,1),(wide+1,14),(wide+1,height)],ink)
+        blade([(-wide,height),(-wide,14),(-curve,4),(wide,14),(wide,height)],dark)
+        blade([(-wide,height),(-wide,14),(-curve,4),(0,14),(0,height)],edge)
+        blade([(-wide,14),(-curve,4),(wide,14),(0,11)],lite)
+        line((20-wide,14+offset),(20-wide,height-2),lite,2)
+        for j in range(17+offset,height-4,6):gem(22,j,1,2,edge)
+        if i in [6,8,9,12,13]:
+            for a in [-1,1]:
+                x=20+a*wide
+                spike=2 if i in [6,12] else 16+offset
+                poly([(x,height),(x+a*9,height-12),(x+a*8,spike),(x+a*4,height-15),(x,height-10)],ink)
+                poly([(x,height-4),(x+a*7,height-12),(x+a*8,spike+4),(x+a*4,height-13),(x,height-9)],edge)
+                line((x,height-4),(x+a*6,height-13),lite)
+        for a in [-1,1]:
+            x=20+a*(8 if long else 14)
+            stroke([(20,height),(x,height-3),(x+a*2,height-7)],ink,6)
+            stroke([(20,height),(x,height-3),(x+a*2,height-7)],gold,4)
+            line((20,height-2),(x,height-5),honey,2)
+            gem(x,height-5,2,3,edge)
+        gem(20,height,7,7,ink);gem(20,height,6,6,honey);gem(20,height,4,5,dark);gem(20,height,3,3,edge);gem(19,height-1,1,1,lite)
+    sprite('arm'+str(i))
+
+# Woven, stepped pattern and gilt lantern motif in the hidden archive.
+canvas(96,110)
+metal(1,4,94,5,gold,honey,rust)
+for x in [4,91]:gem(x,6,4,6,honey);gem(x,6,2,3,teal)
+for x in range(10,86):
+    y=104-abs(48-x)//2
+    box(x,8,1,y-8,['322249','402854','442c5c','3b2752'][(x//3)%4])
+    box(x,y-4,1,3,gold)
+    if x%3==0:box(x,y,1,5,honey)
+for x in [12,77]:
+    metal(x,5,7,81,'ad5140',honey,rust)
+    for y in range(11,86,8):gem(x+3,y,2,3,honey)
+for x in range(20,77,4):box(x,12,2,2,gold)
+for i in range(16):
+    a=i*pi/8
+    line((48+21*cos(a),48+22*sin(a)),(48+27*cos(a),48+29*sin(a)),gold,2 if i%2==0 else 1)
+for w,c in [(22,honey),(20,rust),(19,sea),(16,deep)]:gem(48,47,w,w+8,c)
+lantern(48,49)
+for i in [-1,1]:
+    for j in range(5):gem(48+i*(5+j*5),83-j*3,2,3,honey if j%2 else teal)
+sprite('tapestry')
 
 assert src.ay+src.ah<atlas.height
 atlas.save('art/sprites.png')

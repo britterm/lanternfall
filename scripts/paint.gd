@@ -3,6 +3,14 @@ const ATLAS=preload("res://art/sprites.png")
 const GLYPHS=preload("res://art/letters.png")
 const S=preload("res://scripts/sprites.gd").RECTS
 const WIDTH=preload("res://scripts/type.gd").WIDTH
+const BESTIARY=preload("res://art/bestiary.png")
+const KEEPERS=preload("res://art/keepers.png")
+# Inner gutters exclude stray pixels at the edge of adjacent sprites.
+const CUTS=[
+	Rect2(1,4,346,355),Rect2(353,54,378,242),Rect2(735,0,350,354),Rect2(1090,0,357,357),
+	Rect2(1,376,357,310),Rect2(363,367,347,330),Rect2(717,360,362,346),Rect2(1090,379,357,317),
+	Rect2(0,710,333,374),Rect2(361,712,340,371),Rect2(704,713,383,371),Rect2(1092,709,355,375)]
+const FOE_SIZE=[49,51,48,56,52,52,50,52,49,44,59,54]
 const HALL=preload("res://art/hall.png")
 const ARENA=preload("res://art/arena.png")
 const WHITE=Color("fff4da")
@@ -82,6 +90,17 @@ func lamp(p,radius,strength=1.0):
 	light_count+=1
 
 func spr(key,p,scale=1.0,col=Color.WHITE,flip=false):
+	if key.begins_with("keeper") or key.begins_with("mob"):
+		var big=key.begins_with("keeper")
+		var i=int(key.substr(6) if big else key.substr(3).left(-1))
+		var tex=KEEPERS if big else BESTIARY
+		var region=Rect2(i%4*443.5+3,i/4*443.5+5,437,433) if big else CUTS[i]
+		var ratio=tex.get_width()/(1774. if big else 1448.)
+		var size=region.size*((106. if big else FOE_SIZE[i])*scale/maxf(region.size.x,region.size.y))
+		var pos=(p-Vector2(size.x/2,size.y)).round()
+		if flip:size.x=-size.x
+		surface.draw_texture_rect_region(tex,Rect2(pos,size.round()),Rect2(region.position*ratio,region.size*ratio),col)
+		return
 	var region=S[key]
 	var sz=region.size*scale
 	var pos=(p-Vector2(sz.x*.5,sz.y)).round()
@@ -164,9 +183,50 @@ func person(p,id):
 		box(p.x-1,y,1,4,WHITE)
 
 const VAULT_ART=[preload("res://art/vault0.png"),preload("res://art/vault1.png"),preload("res://art/vault2.png"),preload("res://art/vault3.png"),preload("res://art/vault4.png")]
+func draw_link(p):
+	var c=Color("76ffee")
+	lamp(p,97,-1.)
+	for j in 3:ring(p,24+4*j+sin(time*4)*2,Color(c,1.-.32*j),2)
+	for j in 12:
+		var a=time*1.5+j*TAU/12
+		var v=Vector2(cos(a)*29,sin(a)*14)
+		var k=fposmod(j*.29+time*.58,1.)
+		diamond(p+v-Vector2(0,38*k),2,3,Color(c,1.-k))
+		if j%3==0:diamond(p+v,4,4,WHITE)
+
+func key_art(p):
+	shadow(p,14)
+	lamp(p,56,1)
+	var a=p-Vector2(8,11)
+	for i in [7,5,3]:surface.draw_circle(a,i,[SHADOW,GOLD,PANEL][(7-i)/2])
+	line(a+Vector2(5,2),a+Vector2(20,6),SHADOW,6)
+	line(a+Vector2(5,2),a+Vector2(20,6),WHITE,3)
+	for i in [14,19]:box(a.x+i-2,a.y+6,3,5,GOLD)
+	diamond(a+Vector2(5,-4+2*sin(time*6)),2,4,WHITE)
+
+func archive_room():
+	surface.draw_texture(ARENA,Vector2.ZERO,Color("9db2d2"))
+	for side in [-1,1]:
+		for x in [72,156]:
+			var p=Vector2(320+x*side,102 if x==72 else 130)
+			spr("pillar",p,1.3)
+			sconce(p-Vector2(0,19),94,1.1)
+			spr("candles",p+Vector2(0,18))
+		for y in [189,227]:
+			layer(Vector2(320+side*149,y),"prop","books" if area=="memorial" else "urn")
+		spr("banner",Vector2(320+110*side,100))
+	if area=="ante":
+		spr("lit" if stats.archive else "north",NORTH)
+		if not stats.archive:key_art(NORTH+Vector2(0,4))
+	else:
+		spr("tapestry",Vector2(320,144),1.22)
+		lamp(Vector2(320,70),115,.76)
+		for x in [-63,63]:spr("candles",Vector2(320+x,151),1.5)
+
 func hall():
 	if area=="vault":
 		surface.draw_texture(VAULT_ART[depth],Vector2.ZERO)
+		if depth==1 and 1 in stats.relics and not stats.bone_key:key_art(CENTER)
 		for a in [-1,1]:
 			for y in [102,271]:
 				lamp(Vector2(320+a*162,y),105,-.7 if depth in [0,2,4] else .95)
@@ -192,6 +252,14 @@ func hall():
 			spr("crate",Vector2(320+a*172,249))
 			spr("barrel",Vector2(320+a*149,257))
 			lamp(Vector2(320+a*110,71),56,-.52)
+		for i in 5:
+			if not stages[i].visited:continue
+			var pt=SHORTCUTS[i]
+			spr("lit",pt,.69,Color("acffed"))
+			box(pt.x-11,pt.y-31,23,12,SHADOW)
+			text(DEPTH[i],pt.x,pt.y-29,WHITE,1,1)
+			lamp(pt-Vector2(0,17),52,-.75)
+		if not stats.portal.is_empty():draw_link(CENTER)
 		for i in 2:layer(HALL_PEOPLE[i],"person",i)
 	elif st().boss and not st().reward:
 		shadow(CENTER,18)
@@ -203,7 +271,7 @@ func hall():
 
 func foreground():
 	if area=="vault":spr("open",Vector2(320,326),.82)
-	if area in ["hall","arena"]:
+	if area in ["hall","arena","ante","memorial"]:
 		var rim=preload("res://art/hall_front.png") if area=="hall" else preload("res://art/arena_front.png")
 		surface.draw_texture(rim,Vector2.ZERO)
 		for a in [-1,1]:
@@ -228,40 +296,41 @@ func ring(p,rad,c,width=1.0):
 	for j in 49:path.append((p+Vector2(cos(j*TAU/48),sin(j*TAU/48)*.5)*rad).round())
 	surface.draw_polyline(path,c,width)
 
-func weapon(p,angle,length,style,edge):
-	# Grip, crossguard and blade pivot around the attacking hand.
-	var aim=Vector2.from_angle(angle)
-	var side=aim.orthogonal()
-	var hilt=p+aim*7
-	var tip=p+aim*length
-	var thick=4 if style=="axe" else 3
-	line(p-aim*6,hilt,SHADOW,6)
-	line(p-aim*6,hilt,HIGHLIGHT,3)
-	line(hilt,tip,SHADOW,6)
-	line(hilt,tip,Color("aa7b56") if style=="axe" else Color("80a2bc"),thick+1)
-	if style=="axe":
-		var head=[tip-aim*9-side*3,tip+aim*3-side*11,tip+aim*6,tip+aim*3+side*11,tip-aim*9+side*3]
-		surface.draw_colored_polygon(head,Color("8291ae"))
-		line(head[2],head[3],edge,3)
-		line(head[1],head[2],edge,3)
-	else:
-		var a=tip-aim*6
-		surface.draw_colored_polygon([a+side*3,tip+aim*3,a-side*3],edge)
-		line(hilt+side,tip+side,edge,2)
-		line(hilt-side*6,hilt+side*6,SHADOW,5)
-		line(hilt-side*6,hilt+side*6,GOLD,3)
-	diamond(p,4,4,SHADOW)
-	diamond(p,3,3,SILVER)
+func weapon(p,angle,length,id):
+	var region=S["arm"+str(id)]
+	var scale=length/(44. if Gear.STYLE[id]=="knife" else 54.)
+	var offset=shake if surface==self else Vector2.ZERO
+	surface.draw_set_transform(p.round()+offset,angle+PI*.5,Vector2.ONE*scale)
+	surface.draw_texture_rect_region(ATLAS,Rect2(Vector2(-20,-57),region.size),region)
+	surface.draw_set_transform(offset)
 
-func sweep(p,angle,t,big,style,edge,flip):
+func sweep(p,angle,t,big,id,edge,flip):
+	var style=Gear.STYLE[id]
 	var spin=-1.0 if flip else 1.0
 	var wind=.35 if big else .06
 	var span=2.25 if big else 1.7
+	if style in ["spear","fork","glaive"]:
+		var hit=.56 if big else .27
+		var amount=smoothstep(hit-.22,hit,t)*(1.-smoothstep(hit+.02,1.,t))
+		var a=angle+(.54*(t-hit) if style=="glaive" else 0.)
+		var dir=Vector2.from_angle(a)
+		var palm=p+dir*(2+amount*(52 if big else 41))
+		if amount>.2:
+			for j in [-1,1]:
+				var offset=dir.orthogonal()*j*6
+				line(p+dir*20+offset,palm+dir*48+offset,Color(edge,amount*.8),2)
+		weapon(palm,a,55,id)
+		return
+	if style=="knife":span*=.73
+	if style in ["sabre","hook"]:span*=1.24
+	if style=="maul":span=1.2
 	var phase=clampf((t-wind)/.43,0,1)
 	var a=angle+spin*lerpf(-span,span,smoothstep(0.,1.,phase))
 	if t<wind:a+=spin*.7*(1-t/wind)
 	if t>wind+.43:a-=spin*(t-wind-.43)*2
 	var reach=46 if big else 35
+	if style=="knife":reach-=11
+	if style=="maul" and phase>.48:ring(p+Vector2.from_angle(angle)*44,37*(phase-.48)*2,edge,2)
 	var grip=p+Vector2.from_angle(a)*(10+sin(phase*PI)*7)
 	if phase>.04 and phase<1.:
 		for i in 13:
@@ -273,26 +342,50 @@ func sweep(p,angle,t,big,style,edge,flip):
 			var u=Vector2.from_angle(head)
 			surface.draw_colored_polygon([p+v*inner,p+v*outer,p+u*outer,p+u*inner],Color(edge,1-i/13.0))
 			line(p+v*outer,p+u*outer,Color(WHITE,1-i/13.0))
-	weapon(grip,a,reach,style,edge)
+	weapon(grip,a,reach,id)
 
 func jaws_or_claws(p,angle,progress,bite):
 	var d=Vector2.from_angle(angle)
 	var n=d.orthogonal()
-	var snap=sin(PI*progress)
+	var t=smoothstep(0.,1.,progress)
+	var snap=sin(PI*t)
+	var mid=p+d*30
 	if bite:
-		var mid=p+d*19
 		for a in [-1,1]:
-			var jaw=mid+n*a*(14-snap*13)
-			line(jaw-d*10,jaw+d*11,Color("cd4244"),4)
-			for j in [-1,0,1]:
-				var b=jaw+d*j*8
-				surface.draw_colored_polygon([b-d*3,b+d*3,b-n*a*7],WHITE)
+			var jaw=mid+n*a*(17-snap*14)
+			for j in range(-2,3):
+				var root=jaw+d*j*6-n*a*abs(j)*2
+				var tip=root-n*a*(10-abs(j)*2)-d*1.5
+				surface.draw_colored_polygon([root-d*4,root+d*4,tip],Color("c05b57",snap))
+				surface.draw_colored_polygon([root-d*3,root+d*2,tip],Color(WHITE,snap))
 	else:
-		for a in [-1,0,1]:
-			var from=p+d*10+n*(a*6-11+progress*15)
-			var tip=p+d*(26+snap*10)+n*(a*6+progress*15)
-			line(from,tip,Color("eb4851"),4)
-			line(from+n,tip+n,WHITE,2)
+		# Taper three parallel talon trails along one smooth curved stroke.
+		for j in [-1,0,1]:
+			var prev=mid
+			for i in 13:
+				var u=clampf(t*1.6-.05*i,0.,1.)
+				var a=mid+d*(j*7+sin(PI*u)*13-7)+n*((u-.5)*57+j*3)
+				if i>0 and a.distance_squared_to(prev)>.1:
+					var opacity=snap*(1.-i/14.)
+					line(prev,a,Color("ff5343",opacity),5.-i*.28)
+					line(prev+d,a+d,Color(WHITE,opacity),2.-i*.1)
+				prev=a
+
+func aim_lane(from,to,wind):
+	var v=to-from
+	var n=v.normalized().orthogonal()
+	var dir=v.normalized()
+	if v.length()<3:return
+	var hot=Color("ff6660") if wind<.72 else GOLD
+	line(from,to,Color("300e28ac"),10)
+	for side in [-1,1]:
+		line(from+n*side*5,to+n*side*5,Color(hot,.84),1)
+	line(from,from+v*wind,Color(hot,.56),3)
+	for i in range(0,int(v.length()),26):
+		var k=from+dir*minf(i+fmod(time*45,26),v.length())
+		for side in [-1,1]:line(k,k-dir*5+n*3*side,hot,2)
+	diamond(to,5,5,hot)
+	diamond(to,2,2,SHADOW)
 
 func draw_enemy(e,p):
 	var big=e.boss>=0
@@ -307,17 +400,22 @@ func draw_enemy(e,p):
 	var progress=.5*contact if e.wind>0 else (.5+.5*act if e.swing>0 else 0.)
 	var impact=sin(progress*PI)
 	var bob=round(sin(time*(4 if big else 6)+e.id)*1.6)
+	if e.slow>0:col=Color(.55,1.23,1.6)
+	elif e.dot>0:col=Color(.8,1.42,.67) if e.venom else Color(1.6,.76,.5)
+	if not big and e.kind in [1,4]:bob=sin(time*10+e.id)*4-8
 	var body=p+aim*(impact*13-wind*6)+Vector2(0,bob-3*impact)
 	if e.flash>0:body+=e.hit_dir*sin(e.flash/.22*PI)*7
 	shadow(p,32 if big else 14)
 	if e.wind>0:
 		var cue=DIAMOND if e.wind<=PARRY and e.move not in Beasts.SHOTS and e.move not in Beasts.CHARGES else GOLD
 		if e.move in Beasts.SHOTS or e.move in Beasts.CHARGES:
-			var dest=screen_pos(e.target)
-			var side=aim.orthogonal()
-			for a in [-1,1]:line(p+side*5*a,dest+side*5*a,Color(FIRE,.55))
-			ring(dest,13,cue,2)
-			if e.move in Beasts.SHOTS:diamond(body-Vector2(0,18),4+wind*5,5+wind*6,cue)
+			if e.move in Beasts.SHOTS:
+				for ray in e.rays:
+					var to=screen_pos(e.p+from_plane(ray.dir*ray.distance))
+					aim_lane(p-Vector2(0,17),to-Vector2(0,17),wind)
+			else:
+				var distance=maze().ray_length(e.p,e.p+e.aim*3.25) if area=="maze" else 3.25
+				aim_lane(p,screen_pos(e.p+from_plane(e.aim*distance)),wind)
 		else:
 			var center=screen_pos(e.target) if e.move in Beasts.BLASTS else p
 			ring(center,e.reach*62,Color("fc583986"),2)
@@ -328,6 +426,8 @@ func draw_enemy(e,p):
 		var near=planar(e.p-hero).length()<=1.07+8*PARRY
 		for a in [-1,1]:line(body-aim*42+aim.orthogonal()*12*a,body,DIAMOND if near else Color("ff9933"),3)
 		if near:ring(p,38,DIAMOND,2)
+	var overlaps=p.y>screen_pos(hero).y and p.y-screen_pos(hero).y<(94 if big else 46) and absf(p.x-screen_pos(hero).x)<(52 if big else 21)
+	if overlaps:col.a=.55
 	if big:
 		if e.boss==2:
 			for x in [-19,-8,7,21]:flame(body+Vector2(x,-36+abs(x)*.55),1.38,x)
@@ -337,15 +437,20 @@ func draw_enemy(e,p):
 		spr("keeper"+str(e.boss),body,1.0 if e.boss<3 else .88,col,e.facing)
 	else:
 		spr("mob"+str(e.kind)+str(int(time*5+e.id)%2),body,1.0,col,e.facing)
-	var hand=body-Vector2(0,29 if big else 14)
+	if e.dot>0:
+		for i in 4:
+			var k=fposmod(time*1.8+i*.25,1.)
+			diamond(body+Vector2(18*sin(i*5+time),-4-k*38),2,4,Color("97ff61") if e.venom else FIRE)
+	if e.slow>0:ring(p,22,Color("9edaff"),2)
+	var hand=body-Vector2(0,40 if big else 20)
 	var armed=e.boss in [0,6] or (not big and e.kind in [0,3])
 	if armed:
-		var style="axe" if e.boss==0 or e.kind==3 else "blade"
+		var id=1 if e.boss==0 or e.kind==3 else 2 if e.boss==6 else 0
 		if (wind>.01 or act>0) and e.move not in Beasts.SHOTS:
-			sweep(hand,aim.angle(),(.33*wind+.235*contact) if e.wind>0 else .565+act*.435,true,style,FIRE,e.facing)
+			sweep(hand,aim.angle(),(.33*wind+.235*contact) if e.wind>0 else .565+act*.435,true,id,FIRE,e.facing)
 		else:
 			var a=-2.15 if e.facing else -.99
-			weapon(hand+Vector2(-1 if e.facing else 1,0)*(32 if big else 9),a,38 if big else 18,style,WHITE)
+			weapon(hand+Vector2(-1 if e.facing else 1,0)*(37 if big else 16),a,46 if big else 25,id)
 	elif not big and e.kind==8:
 		var dir=aim if wind>0 or e.swing>0 else Vector2(-1 if e.facing else 1,0)
 		var mid=hand+dir*14
@@ -360,7 +465,7 @@ func draw_enemy(e,p):
 			diamond(nock+dir*26,3,3,FIRE)
 	elif progress>0 and e.move not in Beasts.SHOTS and e.move not in Beasts.BLASTS and e.move not in Beasts.CHARGES:
 		jaws_or_claws(hand+aim*(10 if big else 3),aim.angle(),progress,e.move=="bite" or e.boss==7)
-	var y=body.y-(89 if big else 41)
+	var y=body.y-(108 if big else FOE_SIZE[e.kind]+5)
 	if not big and e.id in [0,1] and area=="maze" and stats.quests[maze().guide+3]==1:
 		text("Guard",p.x,y-24,FIRE,1,1)
 	if not big and (e.hp<e.max or e.wind>0 or e.stun>0):
@@ -375,8 +480,7 @@ func draw_enemy(e,p):
 		if e.move not in Beasts.SHOTS and e.move not in Beasts.CHARGES:box(p.x+12-24*PARRY/e.wind_time,y-4,24*PARRY/e.wind_time,2,DIAMOND)
 
 func hero_frame(frame):
-	if stats.armor==0 and stats.weapon==0:return "hero"+str(frame)
-	return "hero%d%d%d"%[stats.armor,stats.weapon,frame]
+	return "suit%d_%d"%[stats.armor,frame]
 
 func draw_hero():
 	var p=screen_pos(hero).round()
@@ -389,26 +493,83 @@ func draw_hero():
 		if int(red_flash*16)%2==0:col=Color(1.8,.55,.57,.86)
 		body+=hit_dir*maxf(0.,sin((.47-red_flash)*14))*8
 	shadow(p,15)
+	var style=Gear.STYLE[stats.weapon]
+	var edge=Color(Gear.EDGES[stats.weapon])
+	if roll>0:
+		var t=1.-roll/ROLL_DURATION
+		var center=body-Vector2(0,16+sin(PI*t)*7)
+		for a in [0,1,2]:
+			var v=center-aim*(15+a*9)
+			line(v,v-aim*9,Color(DIAMOND,.6-a*.16),2)
+		surface.draw_set_transform(center+shake,(1 if not flipped else -1)*t*TAU,Vector2(.96,.82))
+		spr(hero_frame(frame),Vector2(0,19),1.,col,flipped)
+		surface.draw_set_transform(shake)
+		return
+	if sprint and walking:
+		for i in 3:
+			var k=fposmod(walk_clock*.15+.33*i,1.)
+			var a=p-aim*(12+15*k)+Vector2(0,-3-i*5)
+			line(a,a-aim*6,Color(PAPER,(1.-k)*.6))
 	if swing>0:
 		var progress=1.-swing/(.5 if heavy else .28)
 		var contact=.57 if heavy else .30
 		var thrust=sin(clampf(progress/contact,0,1)*PI/2) if progress<contact else (1.-progress)/(1.-contact)
 		body+=aim*(thrust*(12 if heavy else 8)-3)
 		body.y+=round(3*cos(progress*TAU))
-		var style="axe" if stats.weapon==1 else "blade"
-		spr("unarmed%d%d"%[stats.armor,frame/4],body,1,col,flipped)
-		sweep(body-Vector2(0,15),aim.angle(),progress,heavy,style,DIAMOND if stats.weapon==2 else GOLD if heavy else WHITE,flipped)
-	else:spr(hero_frame(frame),body,1.0,col,flipped)
-	if shield>0:
-		ring(p,25+shield*35,DIAMOND,2)
-		surface.draw_arc(p-Vector2(0,18),22,0,TAU,24,Color("a0fff8"),1)
+		spr(hero_frame(frame),body,1,col,flipped)
+		sweep(body-Vector2(0,15),aim.angle(),progress,heavy,stats.weapon,edge,flipped)
+	else:
+		spr(hero_frame(frame),body,1.,col,flipped)
+		var length=42 if style in ["spear","fork","glaive"] else 14 if style=="knife" else 21
+		weapon(body+Vector2(-12 if flipped else 12,-10+frame%2),-2.1 if flipped else -1.04,length,stats.weapon)
+	if shield>0 or parry_flash>0:
+		var center=body-Vector2(0,17)
+		var k=1.-shield/PARRY
+		ring(p,35-k*10,DIAMOND,2)
+		for i in 4:
+			var a=TAU*i/4+k*.65
+			surface.draw_arc(center,23,a,a+1.3,10,DIAMOND,2.)
+			diamond(center+Vector2.from_angle(a)*23,2,3,WHITE)
+		if parry_flash>0:
+			var t=1.-parry_flash/.38
+			for i in 12:
+				var ray=Vector2.from_angle(i*TAU/12+.3)
+				line(center+ray*(13+46*t),center+ray*(34+31*t),Color(WHITE,1.-t),3)
+			surface.draw_arc(center,20+29*t,0,TAU,32,Color(DIAMOND,1.-t),3.)
+
+var incoming=INF
+
+func impact_time(origin,dir,distance,speed):
+	var rel=planar(hero-origin)
+	var across=absf(rel.cross(dir))
+	var ahead=rel.dot(dir)
+	if across>=.34 or ahead<0 or ahead>distance+.34:return INF
+	if area=="maze" and not maze().clear_path(origin,hero):return INF
+	return maxf(0.,(ahead-sqrt(.34*.34-across*across))/speed)
 
 func draw_shots():
+	for arc in bolts:
+		var a=screen_pos(arc[0])-Vector2(0,21)
+		var b=screen_pos(arc[1])-Vector2(0,21)
+		var prev=a
+		for i in range(1,9):
+			var tip=a.lerp(b,i/8.)+Vector2(0,6*sin(i*4+time*38) if i<8 else 0)
+			line(prev,tip,Color("ac6bff"),5)
+			line(prev,tip,WHITE,2)
+			prev=tip
+	incoming=INF
+	for foe in enemies:
+		if foe.wind<=0 or foe.move not in Beasts.SHOTS:continue
+		for ray in foe.rays:
+			incoming=minf(incoming,foe.wind+impact_time(foe.p,ray.dir,ray.distance,ray.speed))
 	for shot in shots:
 		var p=screen_pos(shot.p)-Vector2(0,17)
 		var a=screen_delta(from_plane(shot.dir)).normalized()
 		var c=FIRE if shot.style in ["inferno","salvo"] else Color("d695ff")
-		if planar(hero-shot.p).length()<=shot.speed*PARRY+.34:c=DIAMOND
+		var eta=impact_time(shot.p,shot.dir,shot.speed*shot.life,shot.speed)
+		incoming=minf(incoming,eta)
+		if eta<=PARRY:c=DIAMOND
+		surface.draw_arc(p,9,0,TAU,12,c,1.5)
 		line(p-a*17,p,Color(c,.6),4)
 		if shot.style=="arrow":
 			line(p-a*13,p,GOLD,2)
@@ -433,7 +594,12 @@ func draw_wall(p,wall):
 	if depth==4 and p.y>=184+camera_shift.y and p.y<270+camera_shift.y and abs(p.x-320-camera_shift.x)<66:c.a=.32
 	var variant=str(absi(hash(wall))%8) if depth in [0,2] else m.variant(wall)
 	spr("wall"+str(depth)+variant,p+Vector2(0,22),1.0,c)
-	if wall==m.wall_mark and depth not in stats.relics and burn<0:
+	if depth==1 and wall==Maze.VEIL and stats.bone_key:
+		var k=p+Vector2(16,-4)
+		line(k-Vector2(3,13),k,SHADOW,2)
+		line(k,k+Vector2(-5,8),SHADOW,2)
+		if sin(time*4)>.15:diamond(k,2,3,GOLD)
+	if wall==m.wall_mark and (depth not in stats.relics or (depth==1 and not stats.bone_key)) and burn<0:
 		var at=screen_pos((Vector2(wall)+Vector2(m.secret))*.5)-Vector2(0,13)
 		spr("rune"+str(depth),at+Vector2(0,12))
 		if stats.quests[m.guide+1]==1:
@@ -465,6 +631,10 @@ func dungeon():
 			var p=screen_pos(Vector2(n)).round()
 			if p.x< -48 or p.x>688 or p.y< -35 or p.y>440:continue
 			var variant=m.variant(n)
+			if depth==1 and n.y==0 and n.x<=Maze.VEIL.x:
+				if hero.x>Maze.VEIL.x+.32:
+					layer(p,"wall",n)
+					continue
 			if n in m.tiles or n in m.blocked:
 				if depth in [0,2]:variant=str(absi(hash(n))%8)
 				var tile="bridge" if n in m.bridges else m.decorations.get(n,"floor"+str(depth)+variant)
@@ -515,10 +685,16 @@ func dungeon():
 					diamond(p,3,2,DIAMOND)
 					box(p.x-1,p.y-1,2,2,WHITE)
 					break
-		for j in 72:
-			var x=fmod(j*13.27+time*18,640)
-			var y=360-fmod(time*(17+j%23)+j*45.14,360)
-			box(x+6*sin(j+time*3),y,1,2,GOLD if j%2 else FIRE)
+
+func draw_ash():
+	for j in 108:
+		var x=fposmod(j*47.61+time*(22+j%19)+11*sin(j+time*2),640)
+		var y=360-fposmod(time*(14+j%27)+j*45.14,360)
+		var c=Color("f5dfc9") if j%4==1 else GOLD if j%2 else FIRE
+		if j%3==0:
+			line(Vector2(x-3,y+4),Vector2(x,y),Color(c,.45),2)
+			diamond(Vector2(x,y),2,3,c)
+		else:box(x,y,2,2+int(sin(time*6+j)),Color(c,.88))
 
 func _draw():
 	surface=self
@@ -528,6 +704,7 @@ func _draw():
 	draw_set_transform(shake)
 	match area:
 		"hall","arena","vault":hall()
+		"ante","memorial":archive_room()
 		"passage":passage()
 		"maze":dungeon()
 	for h in hazards:
@@ -548,6 +725,7 @@ func _draw():
 	draw_layers()
 	draw_shots()
 	foreground()
+
 	for i in 42:
 		var x=fmod(i*123.456+6*sin(i+time)+20,640)
 		var y=360-fmod(i*71.72+time*(3+i%8),360)
