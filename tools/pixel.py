@@ -31,6 +31,8 @@ ax=ay=ah=0
 rects={}
 def sprite(key):
     global ax,ay,ah
+    from terrain import terrain_detail
+    terrain_detail(key)
     if ax+im.width>1024:ax=0;ay+=ah+2;ah=0
     atlas.paste(im,(ax,ay))
     rects[key]=(ax,ay,im.width,im.height)
@@ -191,6 +193,8 @@ def chamber(arena=False):
     for i in range(72):
         x=cx+round(265*cos(i*pi/36));y=cy+round(135*sin(i*pi/36))
         for j in range(r(2,7)):stone(x+r(-30,30),y+r(-60,38),r(10,24),r(7,13),'19192b')
+    import backdrop
+    backdrop.bastion(arena)
     def ring(back):
         n=40
         def p(t,offset,z):
@@ -239,6 +243,7 @@ def chamber(arena=False):
             for j in range(120):
                 a=r(45,113);box(cx+r(-17,17),cy+s*a,r(1,4),1,pick(['6c293d','9f4245']))
     dial(cx,cy,80 if not arena else 122)
+    backdrop.inlay(arena)
     mask=Image.new('L',im.size,0);ImageDraw.Draw(mask).ellipse((cx-rx,cy-ry,cx+rx,cy+ry),fill=255)
     bg.paste(im,(0,0),mask)
     select(bg)
@@ -274,13 +279,18 @@ def select(image):
     im=image;d=ImageDraw.Draw(im)
 chamber();chamber(True)
 def passage():
+    import backdrop
     canvas(640,360,'090915')
+    backdrop.bastion(corridor=True)
+    scenery=im.copy()
     for j in range(-2,36):
         for i in range(-2,3):
             flagstone(320+i*44+(j%2)*22,j*11,22,11,pick(['373950','42405c','393950','3f3e56']))
+    im.paste(scenery.crop((0,0,214,360)),(0,0))
+    im.paste(scenery.crop((426,0,640,360)),(426,0))
     for a in [-1,1]:
         for z,c in [(54,'222237'),(60,'1c182c'),(65,'0e0c18')]:
-            box(320+z if a>0 else 0,0,320-z,360,c)
+            box(320+z if a>0 else 214,0,106-z,360,c)
         for j in range(-1,33):
             for t in range(3):
                 x=320+a*(67+t*15)

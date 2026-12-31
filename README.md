@@ -6,6 +6,8 @@ An original 2D isometric dungeon adventure made with Godot 4.6.1. Start in Heart
 
 [Play Lanternfall in your browser](https://britterm.github.io/lanternfall/) · [Open the playtest selector](https://britterm.github.io/lanternfall/?debug=1)
 
+[Explore the Rootbound bridge](https://britterm.github.io/lanternfall/?debug=1&level=3&at=bridge&seed=702195) · [Fight the Briar King](https://britterm.github.io/lanternfall/?debug=1&level=3&at=boss) · [Find Widow Bloom](https://britterm.github.io/lanternfall/?debug=1&level=3&at=secret)
+
 ## Play locally
 
 On macOS, double-click **Play Lanternfall.command** to start the local web build. It uses Python 3 and opens [the game](http://127.0.0.1:8094/) in your browser. Keep the serving terminal open while you play. Use Control-C there to stop it. If the exported files are missing, the launcher can regenerate them with the installed Godot and Web export templates.
@@ -130,6 +132,8 @@ For desktop testing use Godot's user arguments. This example opens the fire chas
 
 The runnable project uses the checked-in artwork. No external asset packages are required. The two bestiary sheets in `art/bestiary.png` and `art/keepers.png` are original ImageGen artwork. Godot downsamples them during import. The animator in `scripts/actors.gd` builds pixel masks at game resolution and moves the limbs, jaws, wings and weapon grips with each creature’s stance and attack. To regenerate the original sprites, rooms and pixel lettering from their drawing code, run `python3 tools/paint.py` and `python3 tools/letters.py` with Pillow installed.
 
+The terrain, scenery behind the rooms, and living roots are painted at build time by `tools/terrain.py`, `tools/backdrop.py` and `tools/rootbound.py`. The swaying plants, drifting spores and moths in `scripts/habitat.gd` follow the game clock. The hero and enemy animations in `scripts/hero_attack.gd`, `scripts/actors.gd` and `scripts/strikes.gd` share the combat timers. The animation test steps through each weapon and creature attack from four directions.
+
 From the project root, replace the engine path as needed. The adventure test simulates state transitions, combat, trading, saves, lighting, death, field quests, all eight boss fights and escape. It moves directly to some objectives. The route tests check generated layouts and wall boundaries. These tests do not measure human completion times. The journal timer is intended for tuning the 10–15 minute target.
 
 ```sh
@@ -141,6 +145,7 @@ touch output/.gdignore web/.gdignore
 "$engine" --headless --script tests/routes.gd
 "$engine" --headless --script tests/screens.gd -- --debug
 "$engine" --headless --script tests/music.gd -- --debug
+"$engine" --headless --fixed-fps 60 --script tests/animation.gd -- --debug
 "$engine" --headless --export-release Web web/index.html
 python3 tools/web_music.py web
 ```

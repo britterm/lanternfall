@@ -1,6 +1,8 @@
 """Rebuild Lanternfall's original game artwork and Godot atlas coordinates."""
 from pixel import *
 import pixel as src
+import rootbound
+import backdrop
 
 random.seed(917)
 
@@ -71,29 +73,8 @@ for v in range(8):
         for a in range(-1,2):crystal(45+a*7,31+abs(a)*4,25-abs(a)*9,'9369ff','eda4fa')
         for a in [-1,1,0]:rock(44+a*9,33+abs(a)*3,7,4,'675680')
     sprite('wall0'+str(v))
-    canvas(88,44)
-    ground('514332')
-    for _ in range(24):
-        x=r(20,68);y=r(13,31)
-        gem(x,y,r(1,5),2,pick(['485839','393929','705636','476546']))
-    sprite('floor2'+str(v))
-    canvas(88,74)
-    gem(44,52,44,22,'181e21')
-    gem(44,34,44,22,'2b2825')
-    for k in range(6):
-        a=[]
-        for j in range(6):
-            x=9+j*14
-            y=33+round((x-44)*(.46 if k%2 else -.46))+r(-6,7)+k*2
-            a.append((x,y))
-        branch(a,r(9,16),pick(['825038','764233','8c6139','654333']))
-    for k in range(9):
-        x=r(12,76);y=r(15,41)
-        for _ in range(5):
-            gem(x+r(-4,4),y+r(-2,3),3,2,pick(['416631','749b3b','3a6f49']))
-        if r(2):vine(x,y,r(7,22))
-    if v%3==0:plant(39,36,'shrooms')
-    sprite('wall2'+str(v))
+    rootbound.soil(v)
+    rootbound.thicket(v)
     canvas(88,44)
     gem(44,22,44,22,'185061')
     for _ in range(51):
@@ -146,15 +127,42 @@ for kind in ['shards','stalagmite','geode','bones','shrooms','fern','flowers','b
         box(x-3,y-4,6,3,'f1d19e');box(x,y-6,1,4,ink)
     elif kind=='boulder':rock(x,y,20,22,'6a7368');plant(x-10,y,'fern')
     elif kind=='stump':
-        metal(x-10,y-15,21,18,'5e3435',rust,ink)
-        oval(x,y-14,11,5,'cb8d4f');oval(x,y-14,8,3,rust);oval(x,y-14,6,2,'b37d49');vine(x-6,y-14,14)
+        for a in [-1,1]:
+            for i in range(3):
+                u=x+a*(i*4+2)
+                poly([(u-3,y-8),(u+3,y-9),(u+8*a,y+4-i),(u+a,y+2)],'362533')
+                line((u,y-7),(u+7*a,y+3-i),'925436',2)
+        for i,c in enumerate(['372835','694132','965c36','64372c','784935','593237','392734']):
+            u=x+i*3-10
+            stroke([(u,y-14),(u+1,y-6),(u,y+2-abs(i-3))],c,4)
+        for w,h,c in [(12,6,'432737'),(10,5,'965932'),(9,4,'e4a55e'),(7,3,'ab643b'),(5,2,'d8954e'),(2,1,'67332c')]:
+            oval(x,y-14,w,h,c)
+        line((x,y-13),(x+9,y-11),'63302d')
+        vine(x-6,y-14,14)
+        for u,v in [(7,0),(11,-3),(4,2),(-9,-10)]:
+            for k,c in enumerate(['152d28','38733b','78a13d','abca68']):
+                gem(x+u,y+v-k,5-k,2,c)
     elif kind=='rubble':
         for _ in range(7):rock(x+r(-13,14),y-r(4),r(4,8),r(5,10),light)
     elif kind=='pillar':pillar(x,y+2,35)
     elif kind=='urn':
-        oval(x,y-10,10,13,rust);oval(x-2,y-12,7,10,'b95837')
-        for t in [8,12,22]:metal(x-8,y-t,17,3,gold,honey,rust)
-        oval(x,y-23,9,3,gold);oval(x,y-23,7,2,ink)
+        # Oxidized metal handles and a cracked glaze on a footed amphora.
+        for a in [-1,1]:
+            for w,h,c in [(6,8,ink),(5,7,'bf7242'),(4,6,'67332d'),(3,5,'201e2d')]:
+                oval(x+a*10,y-20,w,h,c)
+            box(x+12*a,y-25,2,3,honey)
+        for j,w in enumerate([7,7,5,5,7,8,9,10,11,11,11,11,11,10,10,9,8,7,6,5,4,5,6,6]):
+            v=y+j-22
+            clr=['291e31','6e3232','b25539','d67845','91412e','602931']
+            if j in [0,4,10,14,21]:clr=[ink,'8f512c','dc9750','f6e799','cf8744','8b4827']
+            if j in [11,12,13]:clr=[ink,'174049','226467','379788','185860','142f43']
+            box(x-w,v,w*2+1,1,clr[0])
+            for a,b,c in zip([-.9,-.68,-.53,-.35,.35],[-.68,-.53,-.35,.35,.85],clr[1:]):
+                box(x+round(w*a),v,max(1,round(w*b)-round(w*a)),1,c)
+        for u in [-6,0,6]:gem(x+u,y-10,2,1,honey)
+        oval(x,y-23,8,3,'d7914e');oval(x,y-23,6,2,ink)
+        stroke([(27,26),(25,29),(28,31),(26,33)],'5b2827')
+        line((18,31),(17,33),'fdbd6d',2)
     elif kind=='banner':flag(x,4,'7e263c')
     elif kind=='throne':
         metal(11,8,27,37,gold,pale,rust);metal(14,11,21,31,'97233b',red,coal)
@@ -163,12 +171,33 @@ for kind in ['shards','stalagmite','geode','bones','shrooms','fern','flowers','b
             metal(u,27,7,22,gold,honey,rust);gem(u+3,28,5,6,honey)
         metal(14,37,21,11,'ac3342','ed6f56',rust)
         stone(5,48,39,6,light)
+        for side in [-1,1]:
+            for j in range(3):
+                u=x+side*(7+j*3)
+                v=4+j*3
+                gem(u,v+4,3,6,'804138')
+                gem(u,v+3,2,5,'eda947')
+                dot(u,v,honey)
+            u=x+14*side
+            gem(u,28,4,5,'8e5029');gem(u,28,3,4,teal);gem(u-1,27,1,2,mint)
+            box(u-2,34,2,10,'af5428');box(u+1,37,1,8,pale)
+        box(x-9,39,19,1,'f48461')
+        box(x-9,44,19,1,'641936')
+        gem(x,50,4,2,rust);gem(x,50,3,1,honey)
     elif kind=='books':
         metal(3,11,42,39,'522833','ce8753',ink)
         for j in range(3):
             for u in range(6,42,4):
                 v=r(6,11);metal(u,23+11*j-v,4,v,pick([sea,red,gold,'638a56','945270']),honey,coal)
             box(5,23+j*11,37,2,rust)
+            box(6,23+j*11,35,1,'b87746')
+            box(4,24+j*11,39,1,'492636')
+        metal(1,8,46,5,'6a3631','d89856',ink)
+        for u in [6,42]:
+            for v in [10,46]:
+                gem(u,v,3,3,'844720');gem(u,v,2,2,gold);dot(u-1,v-1,honey)
+        for v,c in [(7,'9e3544'),(5,'42618c'),(3,'514222')]:
+            box(25,v,11,2,c);box(27,v,7,1,'dbaa6d')
     elif kind=='rack':
         for a in [-1,0,1]:
             u=24+10*a
@@ -199,6 +228,15 @@ for kind in ['shards','stalagmite','geode','bones','shrooms','fern','flowers','b
             metal(15,v,19,4,slate,steel,ink)
             gem(24,v+1,2,2,gold)
         stroke([(24,10),(22,16),(23,18),(19,21)],coal)
+        for a in [-1,1]:
+            for i in range(3):
+                u=24+a*(7+i*2)
+                box(u,13+i*2,1,15-i*3,'3e5f4e')
+                for j in range(4-i):
+                    gem(u+(-1)**j,13+i*2+j*4,2,2,'346456')
+                    dot(u+(-1)**j,12+i*2+j*4,'8ca952')
+        stroke([(30,28),(27,32),(28,34),(25,36)],ink)
+        for v in [16,19,22]:dot(25,v,steel)
     if kind=='throne':
         for v in [23,28,33]:
             for u in [19,24,29]:gem(u,v,2,2,'6a1e36');dot(u-1,v,gold)
@@ -530,6 +568,17 @@ for food in [False,True]:
         metal(31,17,7,13,'337151','67bf76',ink);metal(33,11,3,7,'216049','73c37a',coal)
         metal(31,20,7,6,'f2d082',honey,rust)
     oval(52,35,3,1,rust);box(51,28,2,7,gold);oval(52,29,3,3,gold);oval(52,27,3,1,honey)
+    for u,h in [(31,39),(55,51)]:
+        line((u-1,h-3),(u+5,h-6),'572431',2)
+        line((u-1,h-4),(u+5,h-7),silver)
+    for u,v in [(9,27),(32,39),(55,49)]:
+        gem(u,v,3,2,'742136');gem(u,v,2,1,'f7af65')
+    box(50,27,5,1,'8b2244')
+    if food:
+        for u,v in [(15,26),(40,39),(45,40)]:
+            gem(u,v,3,2,'55803b');line((u-1,v),(u+2,v-1),'abc946')
+    else:
+        box(32,18,1,7,'95d782');box(33,13,3,1,honey)
     sprite('feast' if food else 'table')
 canvas(52,42)
 for j in range(60):
@@ -542,8 +591,10 @@ sprite('treasure')
 # Five hidden arenas. The clear space follows the ellipse used for movement.
 def circle_pt(a,rad):
     return (320+round(rad*cos(a)),191+round(.5*rad*sin(a)))
-for lv in range(5):
+# Hollow Heart has its own living border in rootbound.chamber.
+for lv in [0,1,3,4]:
     canvas(640,360,ink)
+    backdrop.depth(lv)
     c=['b58ce9','88bdcb','9db750','f8bc6a','95d7c9'][lv]
     for j in range(-5,6):
         for k in range(-3,4):
@@ -572,11 +623,6 @@ for lv in range(5):
         elif lv==1:
             plate(['urn','bones','rubble','bones'][j%4],x,y+12)
             if y<191 and j%3==0:plate('pillar',x,y+4)
-        elif lv==2:
-            if y<191:
-                branch([(x,0),(x+12,30),(x-16,y-34),(x,y)],14,'774339')
-                vine(x+8,24,39)
-            plant(x,y+7,'shrooms' if j%3==0 else 'fern')
         elif lv==3:
             if y<191:plate(['banner','pillar','candles'][j%3],x,y+8)
             if j%3==0 and y>191:plate('treasure',x,y+8)
@@ -738,6 +784,9 @@ for i in range(12):
         knight(0,rear,-1,i,True)
         sprite('body%d_%d'%(i,rear))
 import detail
+rootbound.accents()
+rootbound.chamber(False)
+rootbound.chamber(True)
 assert src.ay+src.ah<atlas.height
 atlas.save('art/sprites.png')
 with open("scripts/sprites.gd","w") as f:

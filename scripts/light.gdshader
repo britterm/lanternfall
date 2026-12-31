@@ -9,6 +9,7 @@ uniform float flash;
 uniform float red;
 uniform vec2 lantern;
 uniform float radius;
+uniform vec4 twilight : source_color;
 
 void fragment() {
 	vec2 p=floor(UV*vec2(640.0,360.0));
@@ -34,7 +35,11 @@ void fragment() {
 	float edge=smoothstep(.48,1.24,length((UV-.5)*vec2(1.9,1.88)));
 	if (dark) {
 		float vis=max(visible,blaze*.67);
-		col=mix(vec3(.019,.022,.067)+col*.019,col*(.45+vis*.60),vis);
+		// Reflected light fades through the edge of the lantern pool.
+		// Distant cells still fall into black and require wall torches.
+		float rim=(1.-smoothstep(radius*.52,radius*1.34,hero))*(1.-vis);
+		vec3 bounce=(.19+.49*twilight.rgb)*rim*col;
+		col=mix(vec3(.019,.022,.067)+col*.019,col*(.45+vis*.60),vis)+bounce;
 	}
 	col=col+light*(.72+col*.67);
 	col*=1.-edge*.72;

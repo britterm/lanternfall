@@ -114,7 +114,9 @@ func build(g,k):
 		masks.append(points)
 		parts.append([spec[0],Vector2(spec[1],spec[2])*.01*Vector2(size)-root])
 	parts.append(["body",Vector2(0,-size.y*.45)])
-	var grips={0:Vector2(89,67),3:Vector2(91,65),6:Vector2(86,26),12:Vector2(92,57),18:Vector2(79,65)}
+	var grips={0:Vector2(89,67),3:Vector2(91,65),6:Vector2(86,26),8:Vector2(87,62),
+			9:Vector2(86,65),10:Vector2(87,70),11:Vector2(90,55),12:Vector2(92,57),
+			13:Vector2(90,73),16:Vector2(83,59),18:Vector2(79,65)}
 	var grip=grips.get(k,Vector2(77,61))*.01*Vector2(size)-root
 	var sheet=Image.create(size.x*parts.size(),size.y,false,Image.FORMAT_RGBA8)
 	for y in size.y:
@@ -169,16 +171,45 @@ func draw(g,e,p,aim,wind,act,tint):
 	var flight=sin(clock*motion[4])
 	if motion[4]:bob=9.+flight*3.5
 	if k in [11,16]:bob=6.+4*sin(clock*3.6)
-	var casting=e.move in g.Beasts.SHOTS or e.move in g.Beasts.BLASTS
-	var coiling=smoothstep(.0,.8,wind)*(1.-smoothstep(.8,1.,wind))
-	var release=smoothstep(.8,1.,wind) if e.wind>0 else 1.-smoothstep(0.,1.,act) if e.swing>0 else 0.
-	var rear=coiling*(.55 if casting else 1.)
-	var bite=release*(.52 if casting else 1.)
+	var casting=e.move in g.Beasts.SHOTS
+	var shock=e.move in g.Beasts.SHOCK
+	var charging=e.move in g.Beasts.CHARGES
+	var invoking=e.move in g.Beasts.BLASTS
+	var biting=e.move=="bite"
+	# Time the transfer of weight in seconds. Even during the rage phase,
+	# contact falls exactly on release and the first frames hold the hit.
+	var lead=.18 if shock else .1 if biting or casting else .14
+	var drive=smoothstep(0.,1.,1.-e.wind/lead) if e.wind>0. else 0.
+	var brace=smoothstep(.0,.62,wind)*(1.-drive)
+	var release=drive
+	if e.swing>0:release=1.-smoothstep(.22 if shock else .09,1.,act)
+	if e.charge>0:release=maxf(release,smoothstep(0.,.12,e.charge))
+	var rear=brace*(.62 if casting else 1.)
+	var bite=release*(.54 if casting else .32 if charging else .65 if shock else 1.)
 	var feast=k<12 and g.area=="maze" and e.id in g.maze().diners and not e.get("awake",false) and not walk
 	var eat=(.5+.5*sin(4.*clock)) if feast else 0.
-	var lean=.05*step-.13*rear+.16*bite+.21*eat
+	var lean=.05*step-.18*rear+.19*bite+.21*eat
+	var drop=3.*rear+4*eat
+	if shock:
+		drop+=size.y*(.1*release-.05*brace)
+		lean+=.1*release
+	elif charging:
+		drop+=size.y*.065*brace
+		lean+=.23*release
+	elif invoking:
+		drop-=size.y*.07*brace
+	elif casting:
+		lean-=.11*sin(act*PI)
+	if k in [1,4,14]:
+		# Spread on the upstroke, fold on a dive, then catch air again.
+		flight*=1.-.76*maxf(brace,release)
+		bob+=size.y*(.2*brace-.07*release+.045*sin(act*PI))
+	if k in [7,19]:
+		drop+=size.y*(.08*brace-.08*release)
+		if e.move=="howl":lean-=.26*brace
 	if e.stun>0:lean=.18+.05*sin(clock*13)
-	var base=p+aim*(motion[5]*bite-rear*5.)+Vector2(0,-bob+rear*3.+4*eat)
+	var travel=aim*(motion[5]*bite-rear*5.)
+	var base=p+travel+Vector2(0,-bob+drop)
 	if e.flash>0:base+=e.hit_dir*7*sin(PI*e.flash/.22)
 	# Dark joints bridge the cut between a raised limb and its shoulder.
 	var pivot=Vector2(0,-size.y*.42)
@@ -197,33 +228,61 @@ func draw(g,e,p,aim,wind,act,tint):
 				var sign_leg=-1. if part in ["foot","paw"] else 1.
 				if k in [5,15] and part in ["boot","paw"]:sign_leg*=-1
 				turn=motion[1]*step*sign_leg
-				turn+=sign_leg*(.13*rear+.16*bite)
-				shift.y=bob-3*rear-4*eat
+				turn+=sign_leg*(.16*rear+.19*bite)
+				shift.y=bob-drop*.75
 				if walk:shift.y-=maxf(0.,sin(phase+PI*.5)*sign_leg)*size.y*.1
 				shift.x=step*sign_leg*size.x*.042
+				if not walk:
+					# Rear foot braces, front foot steps through the strike.
+					var back=part in ["foot","hind"]
+					shift-=travel*mirror*(.49 if back else -.17)
+					if not back:shift.y-=size.y*.075*sin(drive*PI)
 				hinge=at
 			"wing","pinion":
 				var side=1. if part=="pinion" else -1.
-				turn=side*(flight*(.52 if k!=14 else .36)-.3*rear+.43*bite)
+				turn=side*(flight*(.52 if k!=14 else .36)-.47*brace+(.63 if charging else .41)*release)
 			"head":
 				turn=motion[3]*(bite-rear*.8+eat)+.055*step
 				shift=aim*mirror*bite*3.
 				if k==2:shift.y+=sin(clock*4)*1.4-rear*3
+				elif k==19 and e.move=="howl":turn-=.26*brace
+				elif k==14 and casting:turn-=.17*brace
 			"jaw":
-				turn=motion[3]*(rear-bite)
-				shift.y=(size.y*.084*rear-size.y*.045*bite)+sin(clock*4)*.7
-			"tail":turn=.17*sin(clock*4.)-.16*rear+.18*bite
+				if k==5:
+					turn=-.42*brace+.29*release
+				else:
+					turn=motion[3]*(rear-bite)
+					shift.y=(size.y*.1*rear-size.y*.05*bite)+sin(clock*4)*.7
+			"tail":
+				turn=.17*sin(clock*4.)-.16*rear+.18*bite
+				turn+=.23*sin(PI*act) if e.swing>0 else 0.
 			"arm","hand":
 				var near=part=="hand"
 				var side=1. if near else -1.
 				turn=side*(-step*.22+.045*sin(clock*3.))
-				if casting:
-					turn-=side*motion[2]*(coiling+release*.48)
-					if k==8:turn=side*(.35*step+wind*.6)
-					shift=aim*mirror*((-5 if near else 2)*coiling+3*bite)
+				if casting or invoking:
+					turn-=side*motion[2]*(brace+release*.48)
+					shift=aim*mirror*((-3 if near else 2)*brace+3*bite)
+					if k==8:
+						turn=side*(.35*step-.62*brace)
+						shift=aim*mirror*(3 if near else -4)*brace
+					elif k==6 and near:
+						turn=-.58*brace+.33*release
+						shift+=Vector2(-3,-2)*brace
+					elif invoking:
+						turn+=side*.57*release
+				elif charging:
+					turn-=side*(brace*.56+.22*release)
+					shift=aim*mirror*(5*release-2*brace)
+				elif shock:
+					turn-=side*motion[2]*(1.17*brace-.36*release)
+					shift=Vector2(0,size.y*(.05*release-.09*brace))
+					shift+=aim*mirror*(4*release-3*brace)
 				else:
-					turn-=side*motion[2]*(rear-.39*bite)
-					shift=aim*mirror*bite*(6 if near else 3)
+					# The working arm winds back while the other counterbalances.
+					turn-=side*motion[2]*(rear-.45*bite)*(1. if near else .46)
+					shift=aim*mirror*(bite*(6 if near else -2)-rear*(3 if near else -2))
+					if near:turn+=.21*sin(act*PI)
 				if feast:turn+=side*eat*1.17
 				if near:attack_hand=base+(hinge+shift+(rig[4]-at).rotated(lean+turn))*mirror
 		var joint=base+(hinge+shift)*mirror

@@ -68,6 +68,7 @@ var heavy=false
 var strike_done=false
 var enemies=[]
 var particles=[]
+var contacts=[]
 var popups=[]
 var quake=0.0
 var flash=0.0
@@ -231,6 +232,7 @@ func enter(where,level,pos,write=true):
 	parry_flash=0.
 	trail.clear()
 	particles.clear()
+	contacts.clear()
 	popups.clear()
 	set_mode("")
 	burn=-1.0
@@ -606,6 +608,7 @@ func strike():
 		e.flash=.22
 		e.hit_dir=screen_delta(e.p-hero).normalized()
 		quake=1.85 if heavy else .78
+		contacts.append([e.p, e.hit_dir, Color(Gear.EDGES[stats.weapon]), 0., 1.14 if heavy else .82, 28 if e.boss>=0 else 17])
 		burst(at,Color("ffc771"),9 if heavy else 5)
 		popups.append([at+Vector2(0,-40),str(dmg),.52,Color("fff1b3")])
 		sfx.play("hit")
@@ -660,6 +663,7 @@ func harm(amount,e=null,ranged=false):
 		e.wait=.38
 		e.swing=0
 		parry_flash=.38
+		contacts.append([hero,screen_delta(e.p-hero).normalized(),Color("72ffdf"),0.,1.2,19])
 		quake=2.6
 		sfx.play("parry")
 		burst(screen_pos(hero),Color("a9fff1"),19)
@@ -674,6 +678,7 @@ func harm(amount,e=null,ranged=false):
 	hp-=hit
 	hurt_cd=.65
 	red_flash=.47
+	if e!=null:contacts.append([hero,hit_dir,Color("ff674c"),0.,.9,17])
 	quake=3
 	sfx.play("hurt")
 	burst(screen_pos(hero),Color("f85250"),11)
@@ -731,6 +736,8 @@ func update_world(delta):
 	trail_time-=delta
 	roll_cd=maxf(0.,roll_cd-delta)
 	parry_flash=maxf(0.,parry_flash-delta)
+	for impact in contacts:impact[3]+=delta
+	while contacts and contacts[0][3]>=.21:contacts.pop_front()
 	for arc in bolts:arc[2]-=delta
 	while bolts and bolts[0][2]<=0:bolts.pop_front()
 	if area in ["maze","arena","vault"] and not st().done:
