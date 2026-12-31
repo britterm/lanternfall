@@ -28,6 +28,9 @@ var furniture={}
 var secret:Vector2i
 var wall_mark:Vector2i
 var guards=[]
+var diners={}
+var doorways={}
+var safe_woods={}
 var spacing:int
 var forks=[]
 var blocked={}
@@ -94,8 +97,12 @@ func _init(index: int, seed_value: int = 5401):
 		clear_square(Vector2i.ZERO,3)
 	cut_valley()
 	solid_props()
-	if index==4:forest_distance=distances(Vector2i.ZERO)
+	if index==4:safe_woods=distances(start,10000,6.5)
 	populate(order)
+	seat_diners()
+	place_arch(start)
+	place_arch(end)
+	if index==4:forest_distance=distances(Vector2i.ZERO)
 	# Carve after population so the fixed annex never moves seeded quest sites.
 	if level==1:
 		var row=0
@@ -110,6 +117,35 @@ func _init(index: int, seed_value: int = 5401):
 		for x in range(-38,-26):
 			open_annex(Vector2i(x,0 if x< -32 else row))
 		for y in range(mini(0,row),maxi(0,row)+1):open_annex(Vector2i(-32,y))
+
+func seat_diners():
+	if level!=3:return
+	for center in rooms:
+		if rooms[center]!="Dining Hall":continue
+		for side in [-1,1]:
+			for x in [-2,0,2]:
+				var seat=center+Vector2i(x,side)
+				if seat not in tiles or seat in people.values() or seat in loot or seat in seals or seat in [start,end,secret]:continue
+				furniture.erase(seat)
+				if seat not in mobs:mobs.append(seat)
+				diners[mobs.find(seat)]=Vector2i(0,side)
+
+# Keep the original approach tile walkable. Reserve a whole adjacent footprint
+# for each gate only if walking around it preserves all existing connections.
+func place_arch(at):
+	for side in [Vector2i.UP,Vector2i.LEFT,Vector2i.RIGHT,Vector2i.DOWN]:
+		var n=at+side
+		if n in mobs or n in people.values() or n in loot or n in seals or n in [secret,wall_mark] or n in torches.values() or n in bridges:continue
+		if n not in tiles:continue
+		tiles.erase(n)
+		if distances(at,5).size()<4 or distances(at).size()!=tiles.size() or (level==4 and secret not in distances(start,10000,6.5)):
+			tiles[n]=true
+			continue
+		furniture.erase(n)
+		blocked[n]=true
+		revealed.erase(n)
+		doorways[at]=n
+		return
 
 func open_annex(n):
 	tiles[n]=true
@@ -313,6 +349,7 @@ func populate(order):
 	var choices=tiles.keys()
 	shuffle(choices)
 	for n in choices:
+		if level==4 and (n not in safe_woods or safe_woods[n]<6):continue
 		if separation(n,reserved)<4 or n in bridges or n in furniture:continue
 		for d in [Vector2i.UP,Vector2i.LEFT]:
 			var wall=n+d
@@ -342,6 +379,10 @@ func populate(order):
 		reserved.append(n)
 		if mobs.size()>=(19 if level==4 else 42+level*6):break
 	for n in reserved:furniture.erase(n)
+	# Never display an obstacle as solid when the maze needed that tile open.
+	for cell in furniture.keys():
+		if cell in tiles and furniture[cell] in ["table","feast","pillar","throne","rack","books","bed","boulder","stalagmite","stump"]:
+			furniture.erase(cell)
 	for n in choices:
 		if n in furniture or n in reserved or n in bridges or n in decorations or rng.randf()>.094:continue
 		furniture[n]=pick([["shards","geode","bones"],["bones","rubble","urn"],["shrooms","fern","flowers"],["crate","rubble","candles"],["flowers","fern","shrooms"]][level])
@@ -376,7 +417,7 @@ func separation(n: Vector2i, points: Array) -> float:
 		nearest=minf(nearest,n.distance_squared_to(p))
 	return sqrt(nearest)
 
-func distances(origin: Vector2i, limit: int = 10000) -> Dictionary:
+func distances(origin: Vector2i, limit: int = 10000, exclude: float = 0.) -> Dictionary:
 	var distance = {origin:0}
 	var frontier = [origin]
 	var cursor=0
@@ -386,7 +427,7 @@ func distances(origin: Vector2i, limit: int = 10000) -> Dictionary:
 		if distance[here]>=limit: continue
 		for dir in DIRS:
 			var n=here+dir
-			if tiles.has(n) and not distance.has(n):
+			if tiles.has(n) and not distance.has(n) and (exclude<=0. or n.length()>exclude):
 				distance[n]=distance[here]+1
 				frontier.append(n)
 	return distance
@@ -480,6 +521,36 @@ func ray_length(a: Vector2, b: Vector2) -> float:
 			next.y+=period.y
 		if cell not in tiles:return maxf(0.,at-.001)
 	return distance
+
+# Cast the full projectile footprint against expanded solid tiles. A center
+# ray alone can clear a corner even when the arrow visibly clips the stone.
+func shot_length(a:Vector2,b:Vector2) -> float:
+	var delta=b-a
+	var length=delta.length()
+	if length<.00001:return 0.
+	var v=delta/length
+	var inset=.5+.135
+	var lo=Vector2i((a.min(b)-Vector2.ONE*inset).ceil())
+	var hi=Vector2i((a.max(b)+Vector2.ONE*inset).floor())
+	for x in range(lo.x,hi.x+1):
+		for y in range(lo.y,hi.y+1):
+			if Vector2i(x,y) in tiles:continue
+			var near=0.
+			var far=length
+			for axis in 2:
+				var d=(x if axis==0 else y)-a[axis]
+				if absf(v[axis])<.000001:
+					if absf(d)>inset:far=-1.
+					continue
+				var first=(d-inset)/v[axis]
+				var last=(d+inset)/v[axis]
+				near=maxf(near,minf(first,last))
+				far=minf(far,maxf(first,last))
+			if far>=near:length=maxf(0.,near-.002)
+	return length
+
+func shot_clear(a:Vector2,b:Vector2) -> bool:
+	return shot_length(a,b)+.00001>=a.distance_to(b)
 
 func clear_path(a: Vector2, b: Vector2) -> bool:
 	return ray_length(a,b)>=a.distance_to(b) and Vector2i(b.round()) in tiles

@@ -40,6 +40,16 @@ gold='db8b39';honey='ffcc66';pale='fff1a6';rust='8c4832';red='da3e35'
 teal='26b6b1';mint='83f5dc';sea='24607a'
 def metal(x,y,w,h,col,hi,lo):
     box(x,y,w,h,lo);box(x,y,w-1,h-1,col);box(x,y,w-1,1,hi)
+    # Short specular edge, recessed lower face, and rivets on broad fittings.
+    if w>=5 and h>=4:
+        box(x+1,y+1,1,h-2,tint(col,1.22))
+        box(x+w-2,y+1,1,h-2,tint(col,.65))
+        box(x+1,y+h-2,w-2,1,tint(col,.73))
+        dot(x+1,y+1,hi)
+        if w>=10:
+            box(x+2,y+1,2,1,tint(col,1.16))
+            for u in [x+2,x+w-4]:
+                dot(u,y+2,lo);dot(u,y+1,hi)
 def chip(x,y,col):
     box(x,y,3,2,tint(col,.55));box(x,y,2,1,col)
 def vine(x,y,n):
@@ -146,6 +156,13 @@ def flagstone(x,y,w,h,c):
     for i in range(w*h//24):
         u=r(-w+2,w-1);v=r(-h+1,h)
         if abs(u/w)+abs(v/h)<.72:box(x+u,y+v,r(1,4),1,tint(c,pick([.85,.94,1.11])))
+    # Small seams, chipped corners and veins in the paving.
+    for a in [-1,1]:
+        line((x+a*(w-5),y+1),(x+a*5,y+h-4),tint(c,.77))
+    if (x*7+y)%5<2:
+        line((x-w+7,y-1),(x-w+10,y-3),tint(c,1.25))
+        dot(x-w+10,y-2,tint(c,.72))
+        chip(x+3,y+2,tint(c,1.14))
     if not r(5):stroke([(x+3,y-h+3),(x-1,y-4),(x+2,y-2),(x-1,y)],tint(c,.66))
 def disc(x,y,rad,palette):
     for i,col in palette:oval(x,y,rad-i,(rad-i)//2,col)
@@ -229,7 +246,7 @@ def chamber(arena=False):
         for x in [66,148,211]:
             y=cy-round(ry*math.sqrt(1-(x/rx)**2))
             pillar(cx+x*a,y+4,54)
-        for x in [105,181]:
+        for x in ([105,181] if arena else [124,195]):
             y=cy-round(ry*math.sqrt(1-(x/rx)**2))
             flag(cx+x*a,y-53,'197081' if not arena else '8d3042')
         for x in [35,48,138,165,194,220]:
@@ -278,10 +295,10 @@ def passage():
 passage()
 # Characters. The same skeleton carries the sword, cloak and lantern through each step.
 steel='93acc3';silver='d8e4e2'
-def knight(frame,facing,blade=0,armor=0):
+def knight(frame,facing,blade=0,armor=0,body=False):
     canvas(38,40)
     foot=[0,2,0,-2][frame];y=1 if frame%2==0 else 0
-    for a in [-1,1]:
+    for a in ([] if body else [-1,1]):
         fx=18+a*5;fy=35+a*foot
         box(fx-4,30,8,fy-26,ink);metal(fx-3,31,6,fy-28,'475479',steel,deep)
         box(fx-3,fy,7,4,ink);box(fx-2,fy,5,2,'6c7990');box(fx-2,fy,3,1,silver)
@@ -294,7 +311,7 @@ def knight(frame,facing,blade=0,armor=0):
         trim=['f4dfb1','ffb04d','b5ffff','fed367','f5d2ff','fac980','ffd063','fff4ce','dbfba4'][armor-3]
         pal.update(n=tint(plate,.5),s=plate,p=tint(plate,1.46),w=trim,y=trim,a=fabric,
                    d=tint(fabric,.44),r=fabric,h=trim,t=tint(fabric,.45),c=fabric,l=trim)
-    pixelgrid('''
+    rows='''
     ..........xxxxxx........
     .......xxxrrrrhrxx......
     ....xxxdrrhhrrrrdrx.....
@@ -328,11 +345,33 @@ def knight(frame,facing,blade=0,armor=0):
     ......xtttnnabaonnttx...
     ......xcttxnnonnnxtcx...
     ......xxxx.xxxxx.xxxx...
-    ''',pal,6,y)
+    '''.split()
+    if body:
+        for k in range(24,29):rows[k]='.......'+rows[k][7:18]
     if facing:
-        box(12,y+13,14,6,'697a95');box(13,y+13,11,4,steel);box(17,y+13,2,5,gold)
-        box(13,y+24,11,9,'1b606f');box(15,y+24,7,8,'24919c')
-        gem(18,y+28,3,3,honey);gem(18,y+28,1,2,teal)
+        # A domed rear shell with a ridge, overlapping neck lames and rivets.
+        rows[6:21]=[
+            '.xrdxxnsspyysspppsnx....','xddxxnspwwyypppppssnx...',
+            'xdx.xnspwwyypppppssnx...','xx.xnnspwpyyppppsssnx...',
+            '...xnspwppyyppppsssnx...','..xnspwpppyyppppsspsnx..',
+            '..xnssppppyyppppsspsnx..','..xnnsspppoopppsspsnnx..',
+            '...xnsnsspyypssssnssnx..','...xnsynssyyssnssyssnx..',
+            '...xnnnnssssssssnnnnnx..','...xnsppnnnnnnnnppssnx..',
+            '....xnssppppppppssnnx...','....xxnnssssssssnnxx....',
+            '.....xttnnnnnnnnttx.....']
+    pixelgrid(' '.join(rows),pal,6,y)
+    if facing:
+        fabric=pal['c']
+        trim=pal['y']
+        for a in [-1,1]:
+            line((18+a*5,y+9),(18+a*7,y+14),pal['s'])
+            dot(18+a*7,y+15,trim)
+        # Differently lacquered crests and capes identify each set from behind.
+        gem(18,y+12,3,4,pal['n']);gem(18,y+12,2,3,trim);gem(18,y+12,1,2,fabric)
+        poly([(11,y+22),(25,y+22),(27,y+34),(18,y+36),(10,y+34)],ink)
+        poly([(12,y+23),(24,y+23),(25,y+33),(18,y+35),(11,y+33)],tint(fabric,.65))
+        for u in [13,16,21,23]:line((u,y+24),(u+(u-18)//4,y+32),fabric)
+        gem(18,y+28,3,4,trim);gem(18,y+28,1,2,pal['n'])
     if armor>=3:
         if facing:
             metal(12,y+23,13,10,tint(fabric,.67),fabric,ink)
@@ -353,6 +392,26 @@ def knight(frame,facing,blade=0,armor=0):
             metal(u-3,y+23,8,5,plate,trim,ink)
             if armor in [6,8,11]:gem(u,y+24,3,4,fabric);gem(u,y+24,1,2,trim)
         gem(19,11+y,4,4,ink);gem(19,11+y,3,3,trim);gem(19,11+y,1,2,plate)
+    # Visor fasteners and glints follow the armor palette on both views.
+    for side in [-1,1]:
+        u=18+side*8
+        dot(u,y+12,pal['w']);dot(u,y+13,pal['n'])
+        dot(u,y+19,pal['p'])
+        if not facing:
+            line((u,y+21),(u-side*5,y+22),pal['l'])
+            dot(u,y+22,pal['t'])
+        if armor in [1,2]:
+            metal(u-2,y+23,5,5,pal['s'],pal['w'],pal['n'])
+            gem(u,y+24,1,2,pal['y'])
+    if not facing:
+        for u in [15,17,19,21]:
+            dot(u,25+y,pal['w']);dot(u+1,26+y,pal['n'])
+        gem(18,y+28,2,2,pal['a']);dot(18,y+28,pal['t'])
+    elif armor in [1,2,5,7,8,11]:
+        for j in range(3):
+            box(14+j,17+y+j,9-j*2,1,pal['s'])
+            dot(15+j,17+y+j,pal['w'])
+    if body:return
     # The lantern
     x=7;y=31+y
     oval(x,y-3,3,4,ink);box(x-4,y-3,9,10,ink)
@@ -415,6 +474,20 @@ def human(i,c,hi,hair,skin):
     .....xnnnx...xnnnx..
     .....xxxxx...xxxxx..
     '''.replace('i','s'),pal,4,4)
+    # Braided edging, brow, cheek and locks of hair at portrait scale.
+    for u in [7,9,13,17,20]:
+        line((u,8),(u+1,6),tint(hair,1.26))
+    for u in [10,18]:
+        box(u,12,2,1,tint(hair,.64))
+        dot(u,13,'eee1b0')
+        box(u,15,2,1,tint(skin,.86))
+    dot(14,15,tint(skin,1.22))
+    box(14,16,2,1,tint(skin,.66))
+    for u in [10,18]:
+        line((u,27),(u-1,30),tint(c,1.31))
+        dot(u,29,honey)
+    for u in [10,13,17,20]:
+        dot(u,24,hi);dot(u,25,tint(c,.51))
     if i==0:
         for w,h,col in [(11,10,ink),(10,9,c),(8,8,hi),(7,7,tint(c,.85))]:
             d.pieslice([15-w,13-h,15+w,13+h],180,360,rgb(col))
@@ -573,17 +646,34 @@ for i in range(2):
     for x in [4,26]:metal(x,16,4,12,gold,honey,rust)
     metal(13,15,8,8,gold,pale,rust);box(16,18,2,4,ink)
     if i:oval(17,16,14,3,'2e2029');box(13,16,8,1,gold)
+    for u in [5,27]:
+        for v in [11,17,25]:
+            box(u,v,2,2,rust);dot(u,v,pale)
+    for u in range(9,25,4):
+        box(u,23,3,1,'6c3030');dot(u,24,'e18245')
+    if not i:
+        box(10,10,14,1,'d46d36');box(12,9,7,1,'ef9c49')
+        box(12,12,5,1,rust)
     sprite('chest'+str(i))
 canvas(27,30)
 for x in range(2,25,4):metal(x,4,4,23,'844529','b76836','402134')
 for v in [7,20]:metal(1,v,25,4,slate,steel,coal)
 oval(13,5,12,5,rust);oval(13,4,12,4,gold);oval(13,4,10,3,'86492e')
 for u in [8,15,20]:box(u,2,1,5,'522a29')
+for u in [3,8,17,22]:
+    box(u,12,1,6,'a85b32')
+    for v in [8,21]:dot(u,v,silver);dot(u+1,v+1,coal)
 sprite('barrel')
 canvas(26,26)
 metal(0,0,26,26,'68342b',gold,ink);metal(3,3,20,20,'884631',rust,ink)
 for j in range(4):line((3+j,21),(21,3+j),gold if j==0 else 'af6137')
 for u in [1,21]:metal(u,1,4,23,'ad6034',gold,rust)
+for k in range(4):
+    line((5+k*4,4),(5+k*4,18-4*k),'572e2b')
+    line((6+k*4,5),(6+k*4,17-4*k),'ac5a37')
+    box(20-k*3,10+k*3,1,11-3*k,'6e312c')
+for u in [2,22]:
+    for v in [2,22]:box(u,v,2,2,rust);dot(u,v,pale)
 sprite('crate')
 for i in range(2):
     canvas(30,42)
@@ -630,6 +720,11 @@ for i,c in enumerate(['42405b','305062','3e514c','695954','234437']):
                     col=pick(['163932','19453e','193b3d','174136'])
                     poly([(x-w,u),(x,u-w-6),(x+w,u),(x+3,u-3),(x-6,u+1)],col)
                     stroke([(x-w+1,u-2),(x-w//2,u-w//2-4),(x,u-w-5)],'357057',2)
+                    for tip in range(-w+2,w,4):
+                        slope=round(abs(tip)*.23)
+                        twig_y=u-slope+round(sin(tip+k*7)*2)
+                        line((x+tip,twig_y-4),(x+tip+2,twig_y),tint(col,.69),2)
+                        line((x+tip,twig_y-4),(x+tip+1,twig_y-2),tint(col,1.43))
                     for _ in range(10):
                         t=r(-w+3,w-2);line((x+t,u-5),(x+t+2,u-3),tint(col,1.36))
             sprite('wall%d%d'%(i,v))

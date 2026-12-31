@@ -16,7 +16,17 @@ var camera_shift=Vector2.ZERO
 const Gear=preload("res://scripts/gear.gd")
 const WEAPONS=Gear.WEAPONS
 const ARMORS=Gear.ARMORS
-const SHORTCUTS=[Vector2(177,122),Vector2(236,103),Vector2(404,103),Vector2(463,122),Vector2(421,274)]
+const SHORTCUTS=[Vector2.ZERO,Vector2(157,118),Vector2(233,92),Vector2(407,92),Vector2(483,118)]
+var fractures=[]
+var changing=0.
+var transition=0.
+var death_at=0.
+var relic_shown=-1
+var reveal_from=Vector2.ZERO
+var reveal_to=Vector2.ZERO
+var attack_cursor=false
+var hammer_impact=Vector2.ZERO
+var death_site=""
 const ROLL_DURATION=.4
 var roll=0.
 var roll_cd=0.
@@ -105,6 +115,7 @@ func note(msg,seconds=2.6):
 
 func set_mode(value):
 	mode=value
+	if value!="talk":relic_shown=-1
 	tab=0
 	scroll=0
 	selected=0
@@ -152,6 +163,7 @@ func ensure_floor(i):
 	for pair in state.lights:
 		if pair is Vector2i:lab.light(pair)
 		else:lab.mount(pair[0],pair[1])
+	for pair in state.get("memory",[]):lab.mount(pair[0],pair[1])
 	for id in state.wards:lab.light(lab.seals[id])
 	if state.last!=null:lab.last=state.last
 	layouts[i]=lab
@@ -186,7 +198,7 @@ func load_game() -> bool:
 	age=data[9]
 	sfx.muted=data[10]
 	sfx.music_level=stats.get("music_level",2)
-	sfx.full=stats.get("music_full",false)
+	sfx.full=stats.get("music_full",true)
 	sfx.light_audio=stats.get("light_audio",sfx.light_audio)
 	for i in range(stats.top+1):ensure_floor(i)
 	enter(data[4],data[5],data[6],false)
@@ -197,6 +209,9 @@ func load_game() -> bool:
 	return true
 
 func enter(where,level,pos,write=true):
+	transition=.6 if area in ["ante","memorial"] or where in ["ante","memorial"] else 0.
+	changing=0.
+	fractures.clear()
 	area=where
 	if area=="maze" and not stats.portal.is_empty() and stats.portal.level==level:stats.portal={}
 	depth=level
@@ -232,7 +247,7 @@ func enter(where,level,pos,write=true):
 		var m=maze()
 		if not st().visited:
 			st().visited=true
-			note("L   Mount a wall torch to chart the maze.     M   Map",4.7)
+			note("Middle click   Mount a wall torch.     M   Map",4.7)
 			if depth==4:note("Seek Cinderheart in the central clearing.",4.7)
 		for i in m.mobs.size():
 			if i not in st().dead:spawn(Vector2(m.mobs[i]),i)
@@ -297,7 +312,17 @@ func seed_debug(level,place=""):
 	stats.plates[0]=level/2
 	hp=max_hp()
 	var m=layouts[level]
-	if place=="range":
+	if place=="fallen":
+		enter("maze",level,Vector2(m.loot[0]))
+		fall("You fell in battle.")
+	elif place=="relic":
+		enter("vault",level,Vector2(320,232))
+		kill(enemies[0])
+	elif place=="hammer":
+		enter("maze",level,Vector2(m.start))
+		stats.blades[11]=2
+		stats.weapon=11
+	elif place=="range":
 		var spot=Vector2(m.start)
 		enter("maze",level,spot)
 		enemies.clear()
@@ -349,7 +374,12 @@ func seed_debug(level,place=""):
 		var point=m.bridges.keys()[0] if place=="bridge" else m.rooms.find_key({"throne":"Throne Room","dining":"Dining Hall","library":"Royal Library"}[place])
 		if point==null:point=m.start
 		var landing=Vector2(point)
-		if place!="bridge" and m.can_stand(landing+Vector2(1,1)):landing+=Vector2(1,1)
+		if place=="dining":
+			for off in [Vector2(0,4),Vector2(0,-4),Vector2(-4,0),Vector2(4,0)]:
+				if m.can_stand(landing+off) and Vector2i(landing+off) not in m.mobs:
+					landing+=off
+					break
+		elif place!="bridge" and m.can_stand(landing+Vector2(1,1)):landing+=Vector2(1,1)
 		enter("maze",level,landing)
 		m.light(point)
 	elif place=="hall":enter("hall",0,CENTER)
@@ -394,6 +424,8 @@ func step_pos(p,dir,amount):
 			n[k]=dest[k]
 			if maze().can_stand(n):at=n
 		return at
+	if area in ["ante","memorial"]:
+		return dest.clamp(Vector2(266,101) if area=="ante" else Vector2(178,140),Vector2(374,257) if area=="ante" else Vector2(462,257))
 	if area=="passage":
 		return dest.clamp(Vector2(280,86),Vector2(360,269))
 	var radius=Vector2(208,101)
@@ -509,16 +541,21 @@ func burst(p,c,n):
 		var vel=Vector2(randf_range(-72,72),randf_range(-100,-16))
 		particles.append([p+Vector2(0,-13),vel,randf_range(.19,.62),c])
 
-func attack(big):
+func attack(big,cursor=null):
 	if swing_cd>0 or shield>0 or roll>0:return
 	heavy=big
 	swing=.5 if big else .28
 	swing_cd=(.77 if big else .395)*Gear.delay(stats.weapon)
 	strike_done=false
 	sfx.play("cleave" if big else "slash")
+	attack_cursor=cursor!=null
+	if attack_cursor:
+		var dir=cursor-screen_pos(hero)+Vector2(0,17)
+		if dir.length()>5:face=direction(Vector2(dir.x,dir.y*2))
 	var nearest=1.72+Gear.reach(stats.weapon)
 	for e in enemies:
 		var d=planar(e.p-hero).length()
+		if attack_cursor and screen_delta(e.p-hero).normalized().dot(screen_delta(face).normalized())<.82:continue
 		if d<nearest and (area!="maze" or maze().clear_path(e.p,hero)):
 			nearest=d
 			face=(e.p-hero).normalized()
@@ -529,8 +566,34 @@ func parry():
 	guard_cd=.39 if 2 in stats.relics else .54
 	sfx.play("guard")
 
+# Store impact geometry in world space so the cracks stay on the ground when moving.
+func smash(pos,color):
+	var paths=[]
+	for i in 8:
+		var at=Vector2.ZERO
+		var angle=i*TAU/8+randf_range(-.18,.18)
+		var path=[at]
+		for j in 4:
+			at+=Vector2.from_angle(angle+randf_range(-.62,.62))*randf_range(6.,14.)
+			path.append(Vector2(at.x,at.y*.58))
+		paths.append(path)
+	var chips=[]
+	for i in 18:
+		chips.append([Vector2.from_angle(randf()*TAU)*randf_range(28.,154.),randf_range(84.,146.),randf_range(1.3,3.6)])
+	fractures.append({"at":pos,"color":color,"paths":paths,"chips":chips,"age":0.})
+	quake=3.5
+
+func maul_point():
+	var offset=planar(face).normalized()*(.98 if heavy else .76)
+	if area=="maze":offset=offset.normalized()*maze().ray_length(hero,hero+offset)
+	return hero+from_plane(offset)
+
 func strike():
 	strike_done=true
+	if Gear.STYLE[stats.weapon]=="maul":
+		hammer_impact=maul_point()
+		smash(hammer_impact,Color(Gear.EDGES[stats.weapon]))
+		sfx.play("blast")
 	for e in enemies.duplicate():
 		if e not in enemies:continue
 		var v=planar(e.p-hero)
@@ -563,7 +626,10 @@ func kill(e):
 		flash=.55
 		quake=5
 		sfx.play("ward")
-		talk(QuestBook.RELICS[depth],[BOSSES[e.boss]+" falls. The relic binds to your lantern. "+QuestBook.BOONS[depth]+". It stays with you after death."])
+		var title=Gear.trophy(self)
+		talk(QuestBook.RELICS[depth],[QuestBook.BOONS[depth]+". This relic stays with you after death."])
+		relic_shown=depth
+		note(title+" sent to your armory.",6.)
 		if depth==1 and not stats.bone_key:dialog.append("A skeleton key fell among the bones. Pick it up in the center of this room.")
 	elif e.boss>=0:
 		st().boss=true
@@ -649,7 +715,19 @@ func follow_keeper(delta):
 	camera_shift=camera_shift.lerp(target,1.-exp(-delta*6.))
 
 func update_world(delta):
+	transition=maxf(0.,transition-delta)
+	if changing>0:
+		var previous=changing
+		changing=maxf(0.,changing-delta)
+		if previous>.63 and changing<=.63:
+			sfx.play("blast")
+			quake=4.
+			burst(screen_pos(reveal_to),Color("ed7eff"),31)
+		quake=maxf(0.,quake-delta*9)
+		return
 	age+=delta
+	for mark in fractures:mark.age+=delta
+	while fractures and fractures[0].age>1.55:fractures.pop_front()
 	trail_time-=delta
 	roll_cd=maxf(0.,roll_cd-delta)
 	parry_flash=maxf(0.,parry_flash-delta)
@@ -721,6 +799,8 @@ func update_world(delta):
 	if age-saved_at>10:save_game()
 
 func fall(reason):
+	death_at=time
+	death_site=FLOORS[depth]
 	stats.portal={}
 	fail_reason=reason
 	# The arena threshold is accessible on the new attempt even before reactivating its wards.
@@ -736,7 +816,9 @@ func fall(reason):
 	var seed_used=state.seed
 	var done=state.done
 	var reward=state.reward
-	stages[depth]={"seed":seed_used,"visited":true,"last":null,"lights":[],"wards":[],"dead":[],"chests":[],
+	var memory=[]
+	for wall in maze().torches:memory.append([wall,maze().torches[wall]])
+	stages[depth]={"seed":seed_used,"visited":true,"last":state.last,"lights":state.lights,"memory":memory,"wards":[],"dead":[],"chests":[],
 		"boss":false,"done":done,"reward":reward}
 	layouts[depth]=null
 	ensure_floor(depth)
@@ -793,7 +875,7 @@ func meet(who):
 		if q[1]==0:
 			q[1]=1
 			lines=["Our patrol scattered in the dark. Clear eight monsters for me and I'll leave iron mail in the armory.",
-				"Your lantern is short of reach. Mount a wall torch with L to add paths to your map. M opens it, even in the dark."]
+				"Your lantern is short of reach. Middle-click to mount a wall torch and chart a path. M opens it, even in the dark."]
 		elif stats.kills>=8:
 			q[1]=2
 			stats.plates[1]=maxi(0,stats.plates[1])
@@ -850,7 +932,7 @@ func nearest():
 		"hall":
 			choices=[[NORTH,"Ascend" if stats.north or stats.key else "Locked gate",-1],
 				[SOUTH,"South passage",-1],[SHOP,"Shop",-1],[ARMORY,"Armory",-1]]
-			for i in 5:
+			for i in range(1,5):
 				if stages[i].visited:choices.append([SHORTCUTS[i],"Enter "+FLOORS[i],i])
 			if not stats.portal.is_empty():choices.append([CENTER,"Portal to "+FLOORS[stats.portal.level],-1])
 			for a in 2:choices.append([HALL_PEOPLE[a],"Speak to "+PEOPLE[a],a])
@@ -883,6 +965,15 @@ func nearest():
 			if depth==4:title="Escape the woods"
 			if depth in [0,2] and st().reward:title="Return to hall" if depth==0 else "Ascend"
 			choices.append([Vector2(m.end),title,-1])
+	if area=="maze":
+		var m=maze()
+		for door in m.doorways:
+			if burn>=0 and door==m.start:continue
+			var at=Vector2(m.doorways[door])
+			var edge=at+Vector2(signf(hero.x-at.x)*minf(.51,absf(hero.x-at.x)),signf(hero.y-at.y)*minf(.51,absf(hero.y-at.y)))
+			if hero.distance_to(edge)>.63:continue
+			for o in choices.duplicate():
+				if o[0]==Vector2(door) and o[2]==-1:choices.append([edge,o[1],-1])
 	var best=1.02 if area=="maze" else .86
 	var target=[]
 	for o in choices:
@@ -895,13 +986,13 @@ func nearest():
 func inscription():
 	# The public build embeds only the dedication. A local, ignored overlay
 	# is read at inspection time and is never stored in a saved game.
-	var dedication="For Xavier, who carried a little light all the way to the surface."
+	var dedication="For Xavier, creator of Lanternfall. Every passage, every hidden door and the light that led us home began with you."
 	var file="res://output/private/inscription.txt"
 	if OS.has_feature("editor") and FileAccess.file_exists(file):
-		return FileAccess.get_file_as_string(file).strip_edges()
+		return "Lanternfall was created by Xavier. "+FileAccess.get_file_as_string(file).strip_edges()
 	if OS.has_feature("web"):
 		var extra=JavaScriptBridge.eval("window.lanternfallInscription || ''",true)
-		if extra is String and not extra.is_empty():return extra
+		if extra is String and not extra.is_empty():return "Lanternfall was created by Xavier. "+extra
 	return dedication
 
 func interact():

@@ -2,13 +2,20 @@ extends "res://scripts/paint.gd"
 
 const INACTIVE=Color("81849b")
 const EDGE=Color("8d6549")
-const COPPER=Color("624338")
 const SUPPLIES=["Healing tonic","Iron ore","Lantern range","Heart container","Amber shard","Iron ore","Healing tonic"]
 const GOODS=["Restore health with H. A small bottle of concentrated spring water.","Forge stronger weapons and armor at the armory.","Adds 26 pixels of light around your lantern.","Permanently adds two health and heals you.","A fossil in the light catches a fine price.","Sell spare forge material for gold.","Trade a spare tonic for gold."]
 const ICONS=["potion","ore","flame1","heart","coin","ore","potion"]
 const TAB_SIZE=3
 const ROWS=8
 var hitboxes=[]
+
+func key(t,x,y,hot=false):
+	var w=measure(t)+8
+	box(x-1,y,w+2,13,SHADOW)
+	box(x,y,w,13,Color("88624a") if hot else Color("4c5069"))
+	box(x+1,y+1,w-2,10,Color("492f25") if hot else Color("202336"))
+	text(t,x+4,y+2,GOLD if hot else WHITE)
+	return w
 
 func frame(x,y,w,h,fill=PANEL,border=EDGE):
 	box(x-2,y+2,w+4,h+1,Color("060713bb"))
@@ -23,15 +30,57 @@ func frame(x,y,w,h,fill=PANEL,border=EDGE):
 
 func trim_frame(x,y,w,h):
 	frame(x,y,w,h,Color("101121"))
-	for a in [-1,1]:
-		for b in [-1,1]:
-			var p=Vector2(x+7 if a==1 else x+w-8,y+7 if b==1 else y+h-8)
-			for j in 3:
-				line(p+Vector2(a*6*j,0),p+Vector2(a*(20-j*4),0),HIGHLIGHT)
-				line(p+Vector2(0,b*6*j),p+Vector2(0,b*(20-j*4)),HIGHLIGHT)
-			diamond(p,5,5,COPPER)
-			diamond(p,3,3,GOLD)
-			diamond(p,1,2,DIAMOND)
+	for side in [-1,1]:
+		var top=y+4 if side==1 else y+h-5
+		box(x+7,top,w-14,1,Color("574052"))
+		box(x+4 if side==1 else x+w-5,y+6,1,h-12,Color("574052"))
+		for dir in [-1,1]:
+			var p=Vector2(x+5 if dir==1 else x+w-6,top)
+			for v in [Vector2(dir,0),Vector2(0,side)]:
+				line(p,p+v*26,HIGHLIGHT)
+				diamond(p+v*18,2,2,GOLD)
+			diamond(p,6,6,COPPER)
+			diamond(p,4,4,GOLD)
+			diamond(p,2,3,Color("267885"))
+			box(p.x-1,p.y-2,2,2,DIAMOND)
+
+func button_at(rect,cmd,fill=PANEL,edge=EDGE):
+	var hot=rect.has_point(get_viewport().get_mouse_position())
+	var p=rect.position
+	frame(p.x,p.y,rect.size.x,rect.size.y,fill.lightened(.11) if hot else fill,GOLD if hot else edge)
+	hitboxes.append([rect,cmd])
+	return hot
+
+func close_button(x,y,cmd="close"):
+	var hot=button_at(Rect2(x,y,45,20),cmd,Color("362036" if cmd=="close" else "20213b"))
+	var ink=WHITE if hot else GOLD
+	if cmd=="close":
+		for a in [-1,1]:line(Vector2(x+8,y+10-a*4),Vector2(x+15,y+10+a*4),ink,2)
+	else:
+		for k in [0,1]:
+			box(x+8+5*k,y+5,3,10,ink)
+			box(x+8+5*k,y+5,2,2,WHITE)
+	text("Esc",x+23,y+6,ink)
+
+func gem_art(p):
+	diamond(p,6,7,Color("782139"))
+	diamond(p,5,6,Color("fa803a"))
+	diamond(p-Vector2(1,1),3,4,GOLD)
+	diamond(p-Vector2(1,2),2,2,WHITE)
+
+func inventory_icon(type,id,p):
+	if type==0:
+		if id==4:gem_art(p)
+		elif id==2:spr("lantern",p+Vector2(0,10))
+		else:spr(ICONS[id],p+Vector2(0,7),1.23)
+	elif type==2:spr("suit%d_0"%id,p+Vector2(0,12),.58)
+	else:weapon(p+Vector2(-6,7),-.87,19,id)
+
+func wardrobe(pos,scale):
+	shadow(pos,round(18*scale))
+	spr(hero_frame(0),pos,scale)
+	weapon(pos+Vector2(11,-10)*scale,-1.05,27*scale,stats.weapon)
+	spr("lantern",pos+Vector2(-11,1)*scale,.83*scale)
 
 func rule(x,y,w):
 	box(x,y,w,1,COPPER)
@@ -148,20 +197,29 @@ func showcase(item):
 	if item.type==1:color=Color(Gear.EDGES[id])
 	elif item.type==2:color=Color(Gear.CLOTH[id])
 	var p=Vector2(505,141)
+	var halo=color.lightened(.22)
+	for rad in [56,59]:surface.draw_arc(p,rad,0,TAU,72,Color(halo,.27),1.)
 	for k in range(6,0,-1):surface.draw_circle(p,k*9,Color(color,.035))
 	for j in 32:
-		var v=Vector2.from_angle(j*TAU/32)
+		var v=Vector2.from_angle(j*TAU/32+time*.16)
 		line(p+v*53,p+v*(47 if j%4==0 else 51),Color(color,.6))
 	for j in [-1,1]:
 		diamond(p+Vector2(j*72,0),7,8,EDGE)
 		diamond(p+Vector2(j*72,0),4,5,color)
 		diamond(p+Vector2(j*72,0),2,3,WHITE)
 	shadow(p+Vector2(0,44),29)
-	if item.type==0:spr(ICONS[id],p+Vector2(0,26),3.5)
+	if item.type==0:
+		if id==4:
+			surface.draw_set_transform(p,0.,Vector2.ONE*4)
+			gem_art(Vector2.ZERO)
+			surface.draw_set_transform(Vector2.ZERO)
+		elif id==2:spr("lantern",p+Vector2(0,31),3.5)
+		else:spr(ICONS[id],p+Vector2(0,26),3.5)
 	elif item.type==2:
-		spr("suit%d_0"%id,p+Vector2(0,43),2.24)
+		spr("suit%d_%d"%[id,4 if fmod(time,5.)>3.1 else 0],p+Vector2(0,43),2.24)
 	else:
 		weapon(p+Vector2(-21,23),-.84,78,id)
+		glint(p+Vector2(24,-28),3.+sin(time*3)*2,color)
 	text(item.name,505,66,color,1,1)
 	rule(410,201,190)
 	var desc=""
@@ -179,31 +237,56 @@ func showcase(item):
 		for i in 5:diamond(Vector2(554+i*10,217),4,5,GOLD if i<item.tier else DUSK)
 		desc=Gear.PERK[Gear.EFFECT[id]] if armor else Gear.TECH[Gear.STYLE[id]]+". "+Gear.SPELL[Gear.MAGIC[id]]
 	wrap_text(desc,410,230,191,1,PAPER,12)
-	frame(409,273,193,26,Color("363149"),HIGHLIGHT)
-	text("E    "+item_action(item),505,282,DIAMOND,1,1)
-	hitboxes.append([Rect2(409,273,193,26),"act"])
+	var selling=mode=="shop" and (item.type!=0 or id>=4)
+	var hot=button_at(Rect2(409,273,193,26),"act",Color("532e37" if selling else "194044"),HIGHLIGHT)
+	var ink=GOLD if selling else DIAMOND
+	box(411,275,189,2,Color(ink,.35))
+	key("E",418,280,hot)
+	text(item_action(item),511,282,WHITE if hot else ink,1,1)
+	diamond(Vector2(590,286),4,6,ink)
 
 func counter():
 	trim_frame(12,10,616,340)
 	var store=mode=="shop"
-	text("Shop" if store else "Armory",33,25,GOLD,2)
-	text("%d gold     %d ore     %d amber     %d tonics"%[stats.gold,stats.ore,stats.gems,stats.potions],204,30,PAPER)
-	text("Esc   Close",605,30,SILVER,1,2)
-	hitboxes.append([Rect2(545,22,64,24),"close"])
-	rule(32,50,576)
+	var accent=GOLD if store else DIAMOND
+	var bg=Color("442534" if store else "203553")
+	var dark=Color("1d1424" if store else "131b30")
+	for j in 32:box(24,19+j,592,1,bg.lerp(dark,j/31.))
+	diamond(Vector2(46,35),16,17,COPPER)
+	diamond(Vector2(46,35),14,15,SHADOW)
+	if store:spr("coin",Vector2(46,46),1.7)
+	else:
+		for u in [-1,1]:weapon(Vector2(46+u*6,42),-PI*.5-u*.76,19,0)
+	text("Shop" if store else "Armory",72,27,accent,2)
+	var left=195
+	for info in [[0,stats.gold,"gold"],[1,stats.ore,"ore"],[4,stats.gems,"amber"],[6,stats.potions,"tonics"]]:
+		if info[0]:inventory_icon(0,info[0],Vector2(left,35))
+		else:spr("coin",Vector2(left,43),1.2)
+		text(str(info[1])+" "+info[2],left+12,31,PAPER)
+		left+=87
+	close_button(564,24)
+	rule(32,52,576)
 	var titles=["Supplies","Sell arms","Sell armor"] if store else ["Weapons","Armor","Upgrades"]
 	for i in TAB_SIZE:
-		var y=62+i*44
-		frame(26,y,94,37,Color("373249") if tab==i else PANEL,GOLD if tab==i else COPPER)
-		text(titles[i],73,y+15,WHITE if tab==i else SILVER,1,1)
-		if tab==i:diamond(Vector2(120,y+18),5,6,GOLD)
-		hitboxes.append([Rect2(26,y,95,39),"tab"+str(i)])
-	text("Equipped",73,211,GOLD,1,1)
-	spr(hero_frame(int(time*4)%4),Vector2(73,277),1.23)
-	text("%d ATK"%power(),73,284,WHITE,1,1)
-	text("%d DEF"%defense(),73,298,DIAMOND,1,1)
-	frame(129,60,254,249,PANEL,COPPER)
-	frame(392,60,224,249,PANEL,COPPER)
+		var y=62+i*40
+		var hot=button_at(Rect2(26,y,94,34),"tab"+str(i),bg if i==tab else dark,accent if tab==i else COPPER)
+		diamond(Vector2(44,y+17),12,13,SHADOW)
+		if store and not i:spr("pack",Vector2(44,y+29),.77)
+		elif not store and i==2:inventory_icon(1,11,Vector2(44,y+17))
+		else:inventory_icon(1 if i==int(store) else 2,0,Vector2(44,y+17))
+		text(titles[i],84,y+13,WHITE if tab==i or hot else SILVER,1,1)
+		if tab==i:
+			box(28,y+2,2,30,accent)
+			diamond(Vector2(120,y+17),4,6,accent)
+	frame(26,186,94,123,dark,COPPER)
+	text("Equipped",73,195,GOLD,1,1)
+	for k in range(4,0,-1):surface.draw_circle(Vector2(73,239),k*8,Color(accent,.035))
+	wardrobe(Vector2(72,265),1.41)
+	rule(35,274,76)
+	text("%d ATK"%power(),73,282,WHITE,1,1)
+	text("%d DEF"%defense(),73,295,DIAMOND,1,1)
+	frame(129,60,254,249,dark,COPPER)
+	frame(392,60,224,249,dark,COPPER)
 	var rows=goods()
 	scroll=clampi(scroll,mini(rows.size(),maxi(0,selected-ROWS+1)),mini(selected,maxi(0,rows.size()-ROWS)))
 	if rows.is_empty():
@@ -215,15 +298,19 @@ func counter():
 			var item=rows[i]
 			var y=69+(i-scroll)*29
 			var hot=selected==i
-			box(136,y,234,27,Color("3d3549") if hot else Color("212135") if i%2 else PANEL)
-			if hot:box(136,y,3,27,GOLD)
-			if item.type==0:spr(ICONS[item.id],Vector2(153,y+20))
-			elif item.type==2:spr("suit%d_0"%item.id,Vector2(153,y+25),.58)
-			else:weapon(Vector2(146,y+20),-.87,19,item.id)
+			var hover=Rect2(136,y,234,28).has_point(get_viewport().get_mouse_position())
+			box(136,y,234,27,bg if hot else DUSK if hover else Color("ffffff09") if i%2 else dark)
+			if hot:
+				for v in [0,26]:box(136,y+v,234,1,Color(accent,.43))
+				box(136,y,3,27,accent)
+			box(142,y+2,24,23,Color("090915b3"))
+			inventory_icon(item.type,item.id,Vector2(154,y+13))
 			text(item.name,172,y+9,WHITE if hot else SILVER)
 			var tag=item_action(item)
 			if item.type!=0 and not store and tab!=2:tag="Worn" if item.worn else "+%d"%item.tier
 			text(tag,363,y+9,DIAMOND if item.get("worn",false) else GOLD,1,2)
+			if item.type!=0 and not store and tab!=2:
+				for j in 5:diamond(Vector2(278+7*j,y+13),3,4,GOLD if j<item.tier else DUSK)
 			hitboxes.append([Rect2(136,y,234,28),"pick"+str(i)])
 		if rows.size()>ROWS:
 			box(375,68,3,232,SHADOW)

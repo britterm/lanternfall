@@ -6,6 +6,7 @@ func _ready():
 	var options={}
 	var args=OS.get_cmdline_user_args()
 	if OS.has_feature("web"):
+		JavaScriptBridge.eval("for(const ev of ['contextmenu','auxclick','mousedown']) document.querySelector('canvas').addEventListener(ev,e=>{if(e.button===1||e.button===2)e.preventDefault()})",true)
 		var query=JavaScriptBridge.eval("window.location.search.slice(1)",true)
 		if query is String:args=query.split("&",false)
 	for arg in args:
@@ -21,7 +22,7 @@ func _ready():
 		else:
 			seed_debug(0,"hall")
 			if key_name!="hall":set_mode("debug")
-		sfx.full=options.get("mix","")=="full"
+		sfx.full=options.get("mix","full")!="retro"
 		if "listen" in options:open_sound_test(clampi(int(options.listen)-1,0,Sound.ESCAPE))
 	elif not load_game():new_run()
 	elif stats.won:set_mode("win")

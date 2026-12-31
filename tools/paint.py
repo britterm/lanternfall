@@ -10,6 +10,11 @@ def rock(x,y,w,h,c):
     poly([(x-w+1,y),(x-w*2//3,y-h*2//3),(x-w//4,y-h+1),(x+w//2,y-h+3),(x+w-1,y-1),(x+1,y+5),(x-w+3,y+3)],tint(c,.6))
     poly([(x+1,y+4),(x+2,y-h//2),(x+w//2,y-h+3),(x+w-1,y-2)],tint(c,.82))
     poly(hull[1:4]+[(x+2,y-h//2),(x-w*2//3,y-3)],c)
+    for n in range(w//4):
+        u=x-w//3+n*2
+        v=y-h+3+n%4
+        box(u,v,2,1,tint(c,1.19 if n%2 else .78))
+    if h>12:stroke([(x-3,y-h+2),(x-6,y-h//2),(x-4,y-h//2),(x-6,y-3)],tint(c,.55))
     stroke(hull[1:4],tint(c,1.38))
     line((x+1,y-h//2),(x+w//2,y-h+4),tint(c,1.16))
 
@@ -18,6 +23,7 @@ def crystal(x,y,h,c,hi):
     poly([(x-4,y-2),(x-3,y-h+5),(x,y-h),(x,y+1)],c)
     poly([(x-3,y-h+5),(x,y-h),(x+3,y-h+6),(x,y-h+8)],hi)
     line((x-3,y-h+6),(x-3,y-4),hi)
+    dot(x+2,y-h+6,pale);dot(x+2,y-6,tint(c,1.2))
 
 def branch(points,width,c):
     for off,k,w in [(1,ink,width+2),(0,tint(c,.56),width),(-2,c,width-4),(-4,tint(c,1.36),2)]:
@@ -37,6 +43,8 @@ def plant(x,y,kind):
         for _ in range(11):
             u=x+r(-11,12);v=y-r(3,17)
             poly([(x,y),(u,v),(u+3,v+6)],pick(['3e9263','346f5a','589947','8da94c']))
+            line((u,v),(u+1,v+4),'aaca63')
+            line((u+2,v+5),(x,y),'376047')
             if kind=='flowers' and r(2):
                 gem(u,v,3,2,pick(['f5c955','f794be','fff2b6']));dot(u,v,rust)
 
@@ -183,6 +191,20 @@ for kind in ['shards','stalagmite','geode','bones','shrooms','fern','flowers','b
             oval(24,29,10,4,steel);oval(24,28,8,3,'ecdcad')
             if kind=='feast':oval(25,26,6,4,'af4622');box(28,23,7,2,pale)
             else:box(35,17,5,13,'275749');box(36,13,3,8,'4c9663');box(35,21,5,5,honey)
+    if kind=='pillar':
+        for u in [19,22,26]:
+            line((u,11),(u,37),'373751')
+            line((u+1,12),(u+1,36),'70728a')
+        for v in [10,38]:
+            metal(15,v,19,4,slate,steel,ink)
+            gem(24,v+1,2,2,gold)
+        stroke([(24,10),(22,16),(23,18),(19,21)],coal)
+    if kind=='throne':
+        for v in [23,28,33]:
+            for u in [19,24,29]:gem(u,v,2,2,'6a1e36');dot(u-1,v,gold)
+    if kind=='books':
+        for v in [19,30,41]:
+            for u in range(6,42,4):box(u,v-u%3,2,1,gold)
     sprite(kind)
 
 # New travelers wear local colors, with five different silhouettes.
@@ -194,7 +216,14 @@ for i in range(25):
         poly([(2,11),(8,2),(20,1),(28,12)],'214754');metal(2,10,26,3,c,honey,ink)
         gem(18,5,2,5,honey);box(2,15,2,18,rust)
     if role==1:box(7,21,14,10,'72442e');metal(8,20,12,9,rust,honey,ink);gem(14,24,3,3,pale)
-    if role==2:box(7,9,17,2,'6a3a46');box(8,9,12,1,red)
+    if role==2:
+        box(7,9,17,2,'6a3a46');box(8,9,12,1,red)
+        gem(18,9,2,2,gold);dot(18,9,pale)
+    if role in [0,2,4]:
+        for u in [9,19]:
+            line((u,20),(u-1,23),honey)
+            dot(u,24,gold)
+        gem(14,21,3,3,rust);gem(14,20,2,2,honey);dot(14,20,mint)
     if role==3:
         for u in [8,12,16,20]:oval(u,25,2,2,steel);oval(u,25,1,1,coal)
     if role==4:gem(13,7,14,5,'693d39');metal(9,1,11,6,'874b36',gold,rust)
@@ -613,7 +642,23 @@ for i,edge in enumerate(['cce6ff','e9b878','fff5a0','85e6ff','ff783d','a3f76d','
         metal(17,y,7,3,gold,pale,rust)
     gem(20,67,5,5,ink);gem(20,67,4,4,gold);gem(20,67,2,3,edge)
     for y in range(51,62,3):line((18,y+1),(22,y),tint(handle,1.6))
-    if i in [1,4]:
+    if i in [3,7]:
+        # A narrow leaf point set straight into a long haft.
+        canvas(41,72)
+        metal(17,14,7,57,ink,ink,ink)
+        metal(18,14,5,56,handle,tint(handle,1.75),dark)
+        box(19,20,1,47,tint(handle,1.94))
+        for y in [19,22,47,62,67]:metal(17,y,7,3,gold,pale,rust)
+        for y in range(49,62,3):line((18,y+2),(22,y),tint(handle,1.8))
+        for width,top,c in [(6,0,ink),(4,3,edge)]:
+            poly([(20,top),(20+width,13),(21,20),(19,20),(20-width,13)],c)
+        poly([(20,4),(20,17),(17,13)],lite)
+        poly([(21,7),(23,13),(21,17)],mid)
+        gem(20,20,3,3,dark);gem(20,20,2,2,lite)
+        if i==7:
+            poly([(22,22),(32,25),(34,32),(27,29),(22,27)],'bf3f38')
+            line((22,25),(31,28),honey)
+    elif i in [1,4]:
         for a in [-1,1] if i==4 else [1]:
             def blade(points,c):poly([(20+x*a,y) for x,y in points],c)
             blade([(0,10),(10,7),(15,1),(20,12),(20,23),(15,34),(11,27),(0,23)],ink)
@@ -688,6 +733,11 @@ for i in [-1,1]:
     for j in range(5):gem(48+i*(5+j*5),83-j*3,2,3,honey if j%2 else teal)
 sprite('tapestry')
 
+for i in range(12):
+    for rear in range(2):
+        knight(0,rear,-1,i,True)
+        sprite('body%d_%d'%(i,rear))
+import detail
 assert src.ay+src.ah<atlas.height
 atlas.save('art/sprites.png')
 with open("scripts/sprites.gd","w") as f:

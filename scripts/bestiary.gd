@@ -86,7 +86,7 @@ static func rays(g,e):
 		var angle=(i-(count-1)*.5)*(.36 if count==3 else TAU/count)
 		var dir=e.aim.rotated(angle)
 		var reach=speed*1.95
-		if g.area=="maze":reach=g.maze().ray_length(e.p,e.p+dir*reach)
+		if g.area=="maze":reach=g.maze().shot_length(e.p,e.p+dir*reach)
 		result.append({"dir":dir,"speed":speed,"distance":reach})
 	return result
 
@@ -98,6 +98,7 @@ static func volley(g,e):
 
 static func release(g,e,visible,d):
 	e.swing=.26
+	if e.move in SHOCK:g.smash(e.p+g.from_plane(e.aim*.68),Color("ffad51"))
 	e.wait=(.47 if e.rage else .74) if e.boss>=0 else (.95 if e.move in RANGED else .74)
 	if e.move in SHOTS:
 		volley(g,e)
@@ -125,6 +126,9 @@ static func tick(g,e,dt):
 		e.slow-=dt
 		if e.wind<=0 and e.stun<=0:dt*=.52
 	var d=g.planar(g.hero-e.p).length()
+	e.walking=false
+	e.alert=maxf(0.,e.get("alert",0.)-dt)
+	if d>5.6:e.awake=false
 	e.flash=maxf(0,e.flash-dt)
 	e.swing=maxf(0,e.swing-dt)
 	if e.stun>0:
@@ -138,12 +142,22 @@ static func tick(g,e,dt):
 			e.charge=0
 			g.harm(e.force+1,e)
 		elif n.distance_to(e.p)<.001:e.charge=0
-		else:e.p=n
+		else:
+			e.stride=e.get("stride",0.)+g.planar(n-e.p).length()
+			e.p=n
 		return
 	if d>5.0 and not boss and e.wind<=0:return
 	if e.id in [0,1] and g.area=="maze" and d>3.35 and e.wind<=0:return
 	e.wait-=dt
 	var visible=g.area!="maze" or g.maze().clear_path(e.p,g.hero)
+	if g.area=="maze" and e.id in g.maze().diners and e.hp==e.max and not e.get("awake",false) and e.wind<=0:
+		if d>2.15 or not visible:
+			e.facing=g.maze().diners[e.id].y>0
+			e.wait=.58
+			return
+	if visible and not boss and d<=5. and not e.get("awake",false):
+		e.awake=true
+		e.alert=.95
 	if e.wind>0:
 		e.wind-=dt
 		if e.wind<=0:release(g,e,visible,d)
@@ -159,6 +173,9 @@ static func tick(g,e,dt):
 		if e.planned=="":e.planned=choose(e.boss,e.last)
 		if e.planned in SHOTS or e.planned in BLASTS:reach=4.1
 		elif e.planned in CHARGES:reach=3.18
+	if visible and g.area=="maze" and (ranged or e.planned in SHOTS) and not g.maze().shot_clear(e.p,g.hero):
+		# Step clear of the jamb before aiming.
+		visible=false
 	if d<=reach and visible and e.wait<=0:
 		prepare(g,e)
 		return
@@ -182,6 +199,10 @@ static func tick(g,e,dt):
 	for other in g.enemies:
 		if other.id==e.id:continue
 		if g.planar(next-other.p).length()<minf(.68,g.planar(e.p-other.p).length()):return
+	var distance=g.planar(next-e.p).length()
+	e.walking=distance>.0001
+	if e.walking and absf(g.screen_delta(next-e.p).x)>.001:e.facing=g.screen_delta(next-e.p).x<0
+	e.stride=e.get("stride",0.)+distance
 	e.p=next
 
 static func fly(g,dt):
@@ -191,8 +212,8 @@ static func fly(g,dt):
 		shot.life-=dt
 		var contact=Geometry2D.get_closest_point_to_segment(g.planar(g.hero-from),Vector2.ZERO,g.planar(dest-from))
 		var hit=from+g.from_plane(contact)
-		var clear=g.area!="maze" or g.maze().clear_path(from,dest)
-		if clear and g.planar(g.hero-hit).length()<.34 and (g.area!="maze" or g.maze().clear_path(hit,g.hero)):
+		var clear=g.area!="maze" or g.maze().shot_clear(from,dest)
+		if clear and g.planar(g.hero-hit).length()<.34 and (g.area!="maze" or g.maze().shot_clear(hit,g.hero)):
 			g.shots.erase(shot)
 			g.harm(shot.force,shot.source,true)
 			if g.mode=="dead":return

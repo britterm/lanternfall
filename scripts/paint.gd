@@ -3,6 +3,9 @@ const ATLAS=preload("res://art/sprites.png")
 const GLYPHS=preload("res://art/letters.png")
 const S=preload("res://scripts/sprites.gd").RECTS
 const WIDTH=preload("res://scripts/type.gd").WIDTH
+const ARCHIVE=preload("res://art/archive.png")
+const ANTE=preload("res://art/ante.png")
+var actors=preload("res://scripts/actors.gd").new()
 const BESTIARY=preload("res://art/bestiary.png")
 const KEEPERS=preload("res://art/keepers.png")
 # Inner gutters exclude stray pixels at the edge of adjacent sprites.
@@ -22,6 +25,7 @@ const SILVER=Color("b2b6cc")
 const SHADOW=Color("0a0b19")
 const PANEL=Color("16172a")
 const DUSK=Color("33354b")
+const COPPER=Color("624338")
 const HIGHLIGHT=Color("b7764a")
 var surface: Node2D
 var overlay=Node2D.new()
@@ -44,13 +48,12 @@ func draw_layers():
 		match item[1]:
 			"wall":draw_wall(p,data)
 			"hero":draw_hero()
-			"enemy":draw_enemy(data,p)
+			"enemy":
+				if data.id==500 and changing>0:transformation(p,data)
+				else:draw_enemy(data,p)
 			"person":person(p,data)
 			"small":spr(data,p,.68)
-			"prop":
-				shadow(p,17 if data in ["table","feast","throne","bed"] else 10)
-				var alpha=.46 if area=="maze" and p.y>184+camera_shift.y and p.y<248+camera_shift.y and absf(p.x-320-camera_shift.x)<24 else 1.
-				spr(data,p,1.,Color(1,1,1,alpha))
+			"prop":ground_item(p,data)
 			"chest":
 				shadow(p)
 				spr("chest1" if data in st().chests else "chest0",p)
@@ -66,7 +69,21 @@ func draw_layers():
 				lamp(p,79,-1)
 			"gate":
 				var close=p.y>184+camera_shift.y and p.y<255+camera_shift.y and absf(p.x-320-camera_shift.x)<49
-				spr(data,p,1,Color(1,1,1,.31) if close else Color.WHITE)
+				spr("contact",p+Vector2(1,16),1.18)
+				var tint=[Color("d4bfef"),Color("b8f8e7"),Color("c1e299"),Color("ffdfa1"),Color("f6d3a0")][depth]
+				if close:tint.a=.34
+				diamond(p,38,17,Color("15152c"))
+				diamond(p-Vector2(0,3),33,14,Color("595568"))
+				var skew=.50 if data[1].x==0 else -.50
+				var offset=Vector2(skew*19,-5)
+				# A rear course and a side reveal give the portal a footprint.
+				surface.draw_set_transform_matrix(Transform2D(Vector2(.7,.7*skew),Vector2(0,.84),p+shake+offset))
+				spr(data[0],Vector2.ZERO,1.,tint.darkened(.48))
+				surface.draw_set_transform(shake)
+				portal_arch(p+Vector2(0,3),data[0],.71,skew,tint,.84)
+				for j in [-1,1]:
+					diamond(p+Vector2(28*j,2),8,4,Color("333048"))
+					if depth in [2,4]:spr("fern",p+Vector2(29*j,7),.48,tint)
 			"fire":
 				flame(p,1.72,int(p.x))
 				if int(p.x)%3==0:lamp(p-Vector2(0,17),76,1.0)
@@ -205,23 +222,94 @@ func key_art(p):
 	diamond(a+Vector2(5,-4+2*sin(time*6)),2,4,WHITE)
 
 func archive_room():
-	surface.draw_texture(ARENA,Vector2.ZERO,Color("9db2d2"))
-	for side in [-1,1]:
-		for x in [72,156]:
-			var p=Vector2(320+x*side,102 if x==72 else 130)
-			spr("pillar",p,1.3)
-			sconce(p-Vector2(0,19),94,1.1)
-			spr("candles",p+Vector2(0,18))
-		for y in [189,227]:
-			layer(Vector2(320+side*149,y),"prop","books" if area=="memorial" else "urn")
-		spr("banner",Vector2(320+110*side,100))
+	surface.draw_texture(ANTE if area=="ante" else ARCHIVE,Vector2.ZERO)
+	for a in [-1,1]:
+		if area=="ante":
+			for y in [113,166,221,276]:
+				var orb=Vector2(320+a*(59+(y-90)/15),y-34)
+				lamp(orb,74+sin(time*4+y)*6,-.93)
+				diamond(orb,2,3,WHITE)
+			for j in 19:
+				var u=320+a*(109+(j*19)%116)
+				var v=fposmod(j*83+time*(60+j*2),330)
+				line(Vector2(u,v),Vector2(u,v+13),Color("407da35a"))
+		else:
+			for x in [96,160]:lamp(Vector2(320+x*a,65),114,.96)
+			for y in [131,264]:
+				spr("candles",Vector2(320+72*a,y),.78)
+				lamp(Vector2(320+72*a,y-18),87,.73)
+			sconce(Vector2(320+a*85,236),98)
 	if area=="ante":
-		spr("lit" if stats.archive else "north",NORTH)
+		portal_arch(NORTH+Vector2(0,8),"lit" if stats.archive else "north",1.05,0.,Color("b2cfe1"))
 		if not stats.archive:key_art(NORTH+Vector2(0,4))
 	else:
-		spr("tapestry",Vector2(320,144),1.22)
-		lamp(Vector2(320,70),115,.76)
-		for x in [-63,63]:spr("candles",Vector2(320+x,151),1.5)
+		spr("tapestry",Vector2(320,143),1.27)
+		lamp(Vector2(320,73),113,.87)
+		for i in 16:
+			var p=Vector2(269+fposmod(62*i+sin(time+i)*11,103),133-fposmod(i*53+time*7,113))
+			diamond(p,1,2,GOLD)
+	text("South exit",320,292,PAPER,1,1)
+	for i in 3:diamond(Vector2(320,307+i*5),4-i,2,DIAMOND)
+
+func portal_arch(p,key,scale,grade,tint,rise=0.):
+	# Match the wall tangent. The threshold projects inwards and the sides
+	# meet the next course of masonry.
+	var basis=Vector2(scale,scale*grade)
+	var height=Vector2(0,rise if rise else scale*maxf(1.,absf(grade)*1.65))
+	var support=Vector2(-grade*10.,7.)*scale
+	var foot=p-basis*33
+	var other=p+basis*33
+	for j in 3:
+		var from=foot+support*j*.39
+		var to=other+support*j*.39
+		line(from+Vector2.DOWN*3,to+Vector2.DOWN*3,SHADOW,6.)
+		line(from,to,Color("5d576f").darkened(.12*j),5.)
+		line(from,to,Color("a69283"),1.)
+	surface.draw_set_transform_matrix(Transform2D(basis,height,p+shake))
+	for a in [-1,1]:
+		for j in 5:
+			var x=a*32-11-4*(j%2)
+			box(x,-11-j*9,24,10,Color(SHADOW,tint.a))
+			box(x+1,-10-j*9,22,8,Color("3c3b52",tint.a))
+			box(x+2,-10-j*9,21,1,Color("706780",tint.a))
+			box(x+3,-8-j*9,4,2,Color("494761",tint.a))
+	spr(key,Vector2.ZERO,1.,tint)
+	surface.draw_set_transform(shake)
+
+func ground_item(p,key):
+	var heavy_prop=key in ["table","feast","bed","throne","pillar","books","rack","boulder","stump"]
+	var width=23 if key in ["table","feast","bed","books","throne"] else 16 if heavy_prop else 10
+	var near=area=="maze" and p.y>184+camera_shift.y and p.y<248+camera_shift.y and absf(p.x-320-camera_shift.x)<26
+	var plant=key in ["flowers","fern","shrooms","stump"]
+	var organic=plant or key in ["bones","shards","geode","rubble","stalagmite"]
+	var factor=.82 if organic and not heavy_prop else 1.
+	var root=p+Vector2(0,3 if organic else 1)
+	var c=[Color("cdc5f7"),Color("c4e1ef"),Color("c5e2ae"),Color("f5d9c4"),Color("cce8aa")][depth]
+	if area!="maze":c=Color("efe1df")
+	var fade=Color(c,.47 if heavy_prop and near else 1.)
+	spr("contact",p+Vector2(1,width*.59),width*.042)
+	if heavy_prop:diamond(p+Vector2(4,2),width+4,width*.37,Color("09071373"))
+	if key=="pillar":
+		diamond(p,19,8,SHADOW)
+		diamond(p-Vector2(0,2),18,8,Color("767392"))
+		diamond(p-Vector2(0,4),16,7,Color("444562"))
+	# Soil and loose chips continue across the foot of the prop.
+	var seed_id=absi(hash(key))
+	for i in 9:
+		var v=Vector2.from_angle(i*2.39+seed_id%8)*Vector2(width*(.7+.17*(i%4)),width*.34)
+		var spot=p+v
+		var color=Color("507250") if plant else Color("66556a") if depth==0 else Color("747586")
+		diamond(spot,2+i%4,1+(i%2),Color(color.darkened(.48),.8))
+		if organic:box(spot.x,spot.y-1,2,1,Color(color.lightened(.16),.75))
+		if plant:line(spot,spot+Vector2(i%5-2,-3-i%4),color,1)
+	if key=="banner":line(p,p-Vector2(0,48),Color("a77859"),3)
+	spr(key,root,factor,fade)
+	if organic:
+		for j in [-1,1]:
+			var at=p+Vector2(j*7,1)
+			diamond(at,4,2,Color("2a2a33ba"))
+			diamond(at-Vector2(0,1),3,1,Color("67864b" if plant else "766777"))
+	if key=="candles":lamp(p-Vector2(0,23),54,.5)
 
 func hall():
 	if area=="vault":
@@ -240,25 +328,34 @@ func hall():
 				layer(pos,"prop",ornament)
 				lamp(pos-Vector2(0,14),55,-.6)
 	if area=="hall":
-		spr("lit" if stats.north else ("south" if stats.key else "north"),Vector2(320,86))
+		portal_arch(Vector2(320,82),"lit" if stats.north else ("south" if stats.key else "north"),.97,0.,Color.WHITE)
 		for a in [-1,1]:
-			var p=Vector2(320+a*227,197)
-			spr("lit",p)
-			lamp(p-Vector2(0,15),72,.81)
-			spr("barrel",Vector2(320+a*188,154))
-			spr("crate",Vector2(320+a*163,145))
-			spr("barrel",Vector2(320+a*168,156))
-			shadow(Vector2(320+a*172,249))
-			spr("crate",Vector2(320+a*172,249))
-			spr("barrel",Vector2(320+a*149,257))
-			lamp(Vector2(320+a*110,71),56,-.52)
-		for i in 5:
+			var p=Vector2(320+a*226,190)
+			portal_arch(p,"lit",.58,a*1.03,Color("f9ddba"))
+			lamp(p-Vector2(0,15),74,.72)
+			# Hanging trade emblems face into the hall above each door.
+			var crest=p+Vector2(-a*2,-63)
+			for u in [-1,1]:line(crest+Vector2(7*u,-16),crest+Vector2(7*u,-4),COPPER,2)
+			diamond(crest,14,16,SHADOW)
+			diamond(crest,12,14,GOLD)
+			diamond(crest,11,13,Color("813a33") if a<0 else Color("243c62"))
+			if a<0:spr("potion",crest+Vector2(0,7),1.25)
+			else:
+				for u in [-1,1]:weapon(crest+Vector2(5*u,6),-PI*.5-u*.67,16,0)
+			ground_item(Vector2(320+a*168,159),"barrel")
+			ground_item(Vector2(320+a*190,147),"crate")
+			ground_item(Vector2(320+a*172,249),"crate")
+			ground_item(Vector2(320+a*149,257),"barrel")
+		for i in range(1,5):
 			if not stages[i].visited:continue
 			var pt=SHORTCUTS[i]
-			spr("lit",pt,.69,Color("acffed"))
-			box(pt.x-11,pt.y-31,23,12,SHADOW)
-			text(DEPTH[i],pt.x,pt.y-29,WHITE,1,1)
-			lamp(pt-Vector2(0,17),52,-.75)
+			var dx=pt.x-320.
+			var grade=dx*.49/sqrt(236.*236.-dx*dx)
+			portal_arch(pt,"open",.70,grade,Color("b5d5ed"))
+			lamp(pt-Vector2(0,17),49,-.61)
+			box(pt.x-12,pt.y-34,25,14,SHADOW)
+			box(pt.x-10,pt.y-33,21,1,GOLD)
+			text(DEPTH[i],pt.x,pt.y-30,WHITE,1,1)
 		if not stats.portal.is_empty():draw_link(CENTER)
 		for i in 2:layer(HALL_PEOPLE[i],"person",i)
 	elif st().boss and not st().reward:
@@ -266,19 +363,19 @@ func hall():
 		spr("chest0",CENTER,1.35)
 		lamp(CENTER-Vector2(0,19),69,1.0)
 	for a in [-1,1]:
-		for p in [Vector2(66,73),Vector2(211,127)]:
+		for p in [Vector2(52 if area=="hall" else 66,73),Vector2(211,127)]:
 			sconce(Vector2(320+a*p.x,p.y),76,.94)
 
 func foreground():
-	if area=="vault":spr("open",Vector2(320,326),.82)
-	if area in ["hall","arena","ante","memorial"]:
+	if area=="vault":portal_arch(Vector2(320,326),"open",.82,0.,Color.WHITE)
+	if area in ["hall","arena"]:
 		var rim=preload("res://art/hall_front.png") if area=="hall" else preload("res://art/arena_front.png")
 		surface.draw_texture(rim,Vector2.ZERO)
 		for a in [-1,1]:
 			if area=="hall":signboard(320+a*211,206,"Shop" if a<0 else "Armory")
 			for p in [Vector2(167,277),Vector2(80,305)]:
 				sconce(Vector2(320+a*p.x,p.y),76,.94)
-		spr("south" if area=="hall" else "open",Vector2(320,326),.82)
+		portal_arch(Vector2(320,323),"south" if area=="hall" else "open",.83,0.,Color.WHITE)
 	if area=="passage":spr("south",Vector2(320,329),.8)
 
 func passage():
@@ -304,45 +401,121 @@ func weapon(p,angle,length,id):
 	surface.draw_texture_rect_region(ATLAS,Rect2(Vector2(-20,-57),region.size),region)
 	surface.draw_set_transform(offset)
 
+func glint(p,r,c):
+	diamond(p,r*1.75,r*.28,c)
+	diamond(p,r*.31,r*1.4,c)
+	diamond(p,maxf(1,r*.35),maxf(1,r*.35),WHITE)
+
+func gauntlet(p,c):
+	diamond(p,5,5,SHADOW)
+	diamond(p,4,4,c.darkened(.38))
+	box(p.x-3,p.y-3,6,3,c)
+	box(p.x-2,p.y-3,3,1,WHITE)
+
+func limb(shoulder,grip,c,elbow):
+	var mid=(shoulder+grip)*.5+elbow
+	for width in [8,5,2]:
+		var tint=SHADOW if width==8 else c.darkened(.53) if width==5 else c
+		var bias=Vector2(0,-1 if width==2 else 0)
+		line(shoulder+bias,mid+bias,tint,width)
+		line(mid+bias,grip+bias,tint,width)
+	diamond(mid,3,3,c.darkened(.24))
+
+func crescent(p,a,spin,reach,phase,c):
+	var fade=sin(PI*clampf(phase,0.,1.))
+	if fade<.02:return
+	var previous=Vector2.from_angle(a)
+	for j in range(1,19):
+		var v=Vector2.from_angle(a-spin*j*.102)
+		var f=1.-j/19.
+		var length=reach+sin(j*.19)*4
+		line(p+previous*length,p+v*length,Color(c,.28*f*fade),14*f+2)
+		line(p+previous*length,p+v*length,Color(c,fade*f),7*f+1)
+		line(p+previous*(length+2),p+v*(length+2),Color(WHITE,fade),1.8)
+		if j in [6,12,17]:diamond(p+v*(length+9*f),2,2,WHITE)
+		previous=v
+
 func sweep(p,angle,t,big,id,edge,flip):
 	var style=Gear.STYLE[id]
-	var spin=-1.0 if flip else 1.0
-	var wind=.35 if big else .06
-	var span=2.25 if big else 1.7
+	var spin=-1. if flip else 1.
+	var contact=.56 if big else .25
+	var phase=clampf(.5+(t-contact)/(.48 if big else .44),0.,1.)
+	var draw_back=1.-smoothstep(0.,contact,t)
+	var punch=smoothstep(.03,contact,t)*(1.-smoothstep(contact+.04,1.,t))
+	var d=Vector2.from_angle(angle)
+	var side=Vector2(spin,0)
+	var shoulder=p+side*7
+	var metal=Color(Gear.CLOTH[stats.armor]).lightened(.32)
+	var palm=p
+	var reach=46. if big else 36.
+	var a=angle
 	if style in ["spear","fork","glaive"]:
-		var hit=.56 if big else .27
-		var amount=smoothstep(hit-.22,hit,t)*(1.-smoothstep(hit+.02,1.,t))
-		var a=angle+(.54*(t-hit) if style=="glaive" else 0.)
-		var dir=Vector2.from_angle(a)
-		var palm=p+dir*(2+amount*(52 if big else 41))
-		if amount>.2:
+		# The rear hand braces at the hip. The lead hand pushes the shaft
+		# forward with the torso and pulls it back along the same axis.
+		var ready=-PI*.5+spin*.52
+		a=lerp_angle(ready,a,smoothstep(0.,contact*.66,t)*(1.-smoothstep(.81,1.,t)))
+		a+=spin*(.34*(phase-.5) if style=="glaive" else -.12*draw_back)
+		d=Vector2.from_angle(a)
+		palm=p+d*(4+15*punch-8*draw_back)+Vector2(0,3-4*punch)
+		reach=59. if style!="glaive" else 55.
+		var rear=palm-d*17.
+		limb(p-side*6,rear,metal,Vector2(-3*spin,3))
+		line(rear-d*7,palm,SHADOW,6)
+		line(rear-d*7,palm,HIGHLIGHT,3)
+		gauntlet(rear,metal)
+		if punch>.32:
 			for j in [-1,1]:
-				var offset=dir.orthogonal()*j*6
-				line(p+dir*20+offset,palm+dir*48+offset,Color(edge,amount*.8),2)
-		weapon(palm,a,55,id)
-		return
-	if style=="knife":span*=.73
-	if style in ["sabre","hook"]:span*=1.24
-	if style=="maul":span=1.2
-	var phase=clampf((t-wind)/.43,0,1)
-	var a=angle+spin*lerpf(-span,span,smoothstep(0.,1.,phase))
-	if t<wind:a+=spin*.7*(1-t/wind)
-	if t>wind+.43:a-=spin*(t-wind-.43)*2
-	var reach=46 if big else 35
-	if style=="knife":reach-=11
-	if style=="maul" and phase>.48:ring(p+Vector2.from_angle(angle)*44,37*(phase-.48)*2,edge,2)
-	var grip=p+Vector2.from_angle(a)*(10+sin(phase*PI)*7)
-	if phase>.04 and phase<1.:
-		for i in 13:
-			var tail=a-i*.119*spin
-			var head=tail-.126*spin
-			var outer=reach+17+i*.36
-			var inner=outer-(13-i)*(.99 if big else .55)
-			var v=Vector2.from_angle(tail)
-			var u=Vector2.from_angle(head)
-			surface.draw_colored_polygon([p+v*inner,p+v*outer,p+u*outer,p+u*inner],Color(edge,1-i/13.0))
-			line(p+v*outer,p+u*outer,Color(WHITE,1-i/13.0))
-	weapon(grip,a,reach,id)
+				var off=d.orthogonal()*j*(6+5*(1.-punch))
+				line(palm+d*12+off,palm+d*reach+off*.5,Color(edge,punch*.7),3)
+				line(palm+d*32+off,palm+d*reach+off*.5,WHITE)
+			glint(palm+d*reach,punch*6,edge)
+	elif style=="maul":
+		# Clamp to the impact point, dwell, then lift. No follow-through.
+		var target=screen_pos(hammer_impact if strike_done else maul_point())
+		var force=smoothstep(contact*.37,contact,t)*(1.-smoothstep(contact+.2,1.,t))
+		var start=p+Vector2(-spin*14,-47)
+		var peak=start.lerp(target,force)+Vector2(spin*26,-18)*sin(PI*force)
+		d=(peak-p).normalized()
+		palm=p+d*13
+		a=d.angle()
+		reach=clampf(palm.distance_to(peak)*1.22,29,68)
+		if force>.15 and force<.99:line(palm,peak,Color(edge,.38),9)
+		if force>.98:glint(peak,9,edge)
+		limb(p-side*6,palm-d*8,metal,Vector2(-4*spin,5))
+		gauntlet(palm-d*8,metal)
+	else:
+		var span={"knife":1.17,"sabre":2.35,"axe":1.98,"hook":2.42}.get(style,1.84)
+		if big:span+=.28
+		if style=="knife":reach-=10
+		a+=spin*(lerpf(-span,span,smoothstep(0.,1.,phase))+.52*draw_back-.48*smoothstep(.78,1.,t))
+		palm=p+Vector2.from_angle(a)*(10+sin(phase*PI)*6)
+		crescent(p,a,spin,reach+16,phase,edge)
+		if absf(phase-.5)<.13:glint(palm+Vector2.from_angle(a)*reach,6,edge)
+	limb(shoulder,palm,metal,Vector2(2*spin,4))
+	weapon(palm,a,reach,id)
+	gauntlet(palm,metal)
+
+func fracture_art(mark):
+	var at=screen_pos(mark.at)
+	var age_s=mark.age
+	var fade=1.-smoothstep(.6,1.55,age_s)
+	for path in mark.paths:
+		var prev=at
+		for j in range(1,path.size()):
+			var tip=at+path[j]*minf(1.,age_s*14)
+			line(prev,tip,Color(SHADOW,fade),5.-j*.8)
+			line(prev+Vector2.DOWN,tip+Vector2.DOWN,Color(mark.color,fade*.76),1)
+			prev=tip
+	if age_s<.24:
+		ring(at,age_s*213,Color(mark.color,1.-age_s/.24),4)
+		glint(at,16*(1-age_s/.24),mark.color)
+	for chip in mark.chips:
+		var h=age_s*(chip[1]-235.*age_s)
+		if h<0:continue
+		var ground=at+chip[0]*Vector2(1,.54)*age_s
+		diamond(ground,chip[2],1,Color(SHADOW,.6))
+		diamond(ground-Vector2(0,h),chip[2],chip[2]*1.2,Color("766778"))
+		diamond(ground-Vector2(1,h+1),chip[2]*.7,chip[2]*.45,PAPER)
 
 func jaws_or_claws(p,angle,progress,bite):
 	var d=Vector2.from_angle(angle)
@@ -367,7 +540,8 @@ func jaws_or_claws(p,angle,progress,bite):
 				var a=mid+d*(j*7+sin(PI*u)*13-7)+n*((u-.5)*57+j*3)
 				if i>0 and a.distance_squared_to(prev)>.1:
 					var opacity=snap*(1.-i/14.)
-					line(prev,a,Color("ff5343",opacity),5.-i*.28)
+					line(prev,a,Color("c62153",opacity*.46),8.-i*.39)
+					line(prev,a,Color("ff7043",opacity),5.-i*.28)
 					line(prev+d,a+d,Color(WHITE,opacity),2.-i*.1)
 				prev=a
 
@@ -380,12 +554,37 @@ func aim_lane(from,to,wind):
 	line(from,to,Color("300e28ac"),10)
 	for side in [-1,1]:
 		line(from+n*side*5,to+n*side*5,Color(hot,.84),1)
-	line(from,from+v*wind,Color(hot,.56),3)
+	line(from,from+v*wind,Color(hot,.7),4)
+	var progress=from+v*wind
+	diamond(progress,6,6,hot)
+	diamond(progress,3,3,WHITE)
 	for i in range(0,int(v.length()),26):
 		var k=from+dir*minf(i+fmod(time*45,26),v.length())
 		for side in [-1,1]:line(k,k-dir*5+n*3*side,hot,2)
 	diamond(to,5,5,hot)
 	diamond(to,2,2,SHADOW)
+
+# Carry an enemy weapon on the actual fist, including during recovery.
+func swing_arm(e,id,fist,aim,wind,act,contact):
+	var side=-1 if e.facing else 1
+	var length=49 if e.boss>=0 else 32
+	var base=-PI*.5+side*.57
+	var a=base
+	if e.move not in Beasts.SHOTS and (e.wind>0 or e.swing>0):
+		var t=contact if e.wind>0 else 1.+act
+		if Gear.STYLE[id]=="maul":
+			var target=screen_pos(e.p+from_plane(e.aim*.68))
+			var power_s=smoothstep(.1,1.,t)*(1.-smoothstep(1.58,2.,t))
+			a=lerp_angle(-PI*.5-side*.44,(target-fist).angle(),power_s)
+			length=lerpf(42.,clampf(fist.distance_to(target)*1.23,28.,65.),power_s)
+			if power_s>.93:glint(target,8,FIRE)
+		else:
+			var stage=clampf(t*.5,0.,1.)
+			var theta=aim.angle()+side*lerpf(-1.94,1.94,smoothstep(0.,1.,stage))
+			a=lerp_angle(base,theta,smoothstep(.0,.43,wind) if e.wind>0 else 1.-smoothstep(.64,1.,act))
+			crescent(fist,a,side,length,stage,FIRE)
+	weapon(fist,a,length,id)
+	if e.boss==0:glint(fist,2.5,GOLD)
 
 func draw_enemy(e,p):
 	var big=e.boss>=0
@@ -398,13 +597,8 @@ func draw_enemy(e,p):
 	# both the draw-back and follow-through even on quick attacks.
 	var contact=clampf(1.-e.wind/.14,0.,1.) if e.wind>0 else 0.
 	var progress=.5*contact if e.wind>0 else (.5+.5*act if e.swing>0 else 0.)
-	var impact=sin(progress*PI)
-	var bob=round(sin(time*(4 if big else 6)+e.id)*1.6)
 	if e.slow>0:col=Color(.55,1.23,1.6)
 	elif e.dot>0:col=Color(.8,1.42,.67) if e.venom else Color(1.6,.76,.5)
-	if not big and e.kind in [1,4]:bob=sin(time*10+e.id)*4-8
-	var body=p+aim*(impact*13-wind*6)+Vector2(0,bob-3*impact)
-	if e.flash>0:body+=e.hit_dir*sin(e.flash/.22*PI)*7
 	shadow(p,32 if big else 14)
 	if e.wind>0:
 		var cue=DIAMOND if e.wind<=PARRY and e.move not in Beasts.SHOTS and e.move not in Beasts.CHARGES else GOLD
@@ -424,37 +618,72 @@ func draw_enemy(e,p):
 	if e.swing>0 and e.move in Beasts.SHOCK:ring(p,62*e.reach*act,Color("ffc086"),3)
 	if e.charge>0:
 		var near=planar(e.p-hero).length()<=1.07+8*PARRY
-		for a in [-1,1]:line(body-aim*42+aim.orthogonal()*12*a,body,DIAMOND if near else Color("ff9933"),3)
+		for a in [-1,1]:line(p-aim*42+aim.orthogonal()*12*a,p,DIAMOND if near else Color("ff9933"),3)
 		if near:ring(p,38,DIAMOND,2)
 	var overlaps=p.y>screen_pos(hero).y and p.y-screen_pos(hero).y<(94 if big else 46) and absf(p.x-screen_pos(hero).x)<(52 if big else 21)
 	if overlaps:col.a=.55
-	if big:
-		if e.boss==2:
-			for x in [-19,-8,7,21]:flame(body+Vector2(x,-36+abs(x)*.55),1.38,x)
-			lamp(body-Vector2(0,38),133,1.1)
-		if e.boss==1:body.y+=round(sin(time*3)*2)
-		if e.boss in [2,4,6]:body.y-=abs(sin(time*3))*7
-		spr("keeper"+str(e.boss),body,1.0 if e.boss<3 else .88,col,e.facing)
-	else:
-		spr("mob"+str(e.kind)+str(int(time*5+e.id)%2),body,1.0,col,e.facing)
+	if e.boss==2:lamp(p-Vector2(0,38),133,1.1)
+	var pose=actors.draw(self,e,p,aim,wind,act,col)
+	var body=pose[0]
+	# Small cues distinguish wing beats, drifting souls and planting feet.
+	if (big and e.boss==2) or (not big and e.kind in [1,4]):
+		for j in [-1,1]:
+			var hop=fposmod(age*(1.13 if big else 2.1)+e.id*.27+j*.17,1.)
+			var mark=body+Vector2(j*(25+hop*19)*(1.6 if big else .87),hop*21-(47 if big else 20))
+			line(mark,mark+Vector2(j*5,8),Color(GOLD if big else SILVER,.68*(1.-hop)),2)
+	elif e.boss==4 or (not big and e.kind==11):
+		for i in 6:
+			var drift=fposmod(age*.9+i*.17,1.)
+			var mote=body+Vector2(sin(age*2+i*5)*(36 if big else 18),5-30*drift)
+			diamond(mote,1,3,Color(DIAMOND if big else Color("eb71ef"),1.-drift))
+	elif e.get("walking",false):
+		var stride=e.get("stride",0.)*2
+		var step=fposmod(stride,1.)
+		var dust=p+Vector2((-1 if int(stride)%2 else 1)*(9+step*7),-6*step)
+		diamond(dust,4*step+.5,2*step+.1,Color(PAPER,(1.-step)*.53))
 	if e.dot>0:
-		for i in 4:
-			var k=fposmod(time*1.8+i*.25,1.)
-			diamond(body+Vector2(18*sin(i*5+time),-4-k*38),2,4,Color("97ff61") if e.venom else FIRE)
+		for i in 6:
+			var k=fposmod(age*1.8+i*.25,1.)
+			var ember=body+Vector2(18*sin(i*5+age),-4-k*38)
+			diamond(ember,2,4,Color("97ff61") if e.venom else FIRE)
+			if not e.venom and i%2==0:flame(body+Vector2((i-2)*5,-5-k*13),.8+.22*sin(age*12+i),i)
+		if not e.venom:lamp(p-Vector2(0,14),64,.9)
 	if e.slow>0:ring(p,22,Color("9edaff"),2)
 	var hand=body-Vector2(0,40 if big else 20)
+	if e.wind>0 and e.move in Beasts.SHOTS:
+		var target=screen_pos(e.target)
+		var focus=target+Vector2(0,4)
+		var radius=39.-wind*22
+		for j in 4:
+			var theta=j*PI/2+wind*1.1
+			var hot=Color("ff7150") if wind<.75 else GOLD
+			surface.draw_arc(focus,radius,theta,theta+1.15,12,Color(hot,.9),2.)
+			var dir=Vector2.from_angle(theta)
+			line(focus+dir*radius,focus+dir*(radius+5),hot,2)
+		var muzzle=hand+aim*(28 if big else 16)
+		if e.kind==6 and not big:muzzle=pose[1]
+		if e.kind==8 and not big:muzzle=hand+aim*20
+		if e.kind==2 and not big:muzzle=body-Vector2(0,18)+aim*9
+		if big:
+			for i in 4:
+				var phi=age*4+i*PI*.5
+				surface.draw_arc(muzzle,8+14*wind,phi,phi+1.05,8,Color("ffd499"),2)
+				diamond(muzzle+Vector2.from_angle(phi)*(8+14*wind),3,4,WHITE)
+		for i in 6:
+			var ray=Vector2.from_angle(i*TAU/6+age*5)
+			diamond(muzzle+ray*(17-12*wind),2,3,GOLD)
+		glint(muzzle,3+wind*7,Color("ff8957"))
+	if pose[2]:return
 	var armed=e.boss in [0,6] or (not big and e.kind in [0,3])
 	if armed:
-		var id=1 if e.boss==0 or e.kind==3 else 2 if e.boss==6 else 0
-		if (wind>.01 or act>0) and e.move not in Beasts.SHOTS:
-			sweep(hand,aim.angle(),(.33*wind+.235*contact) if e.wind>0 else .565+act*.435,true,id,FIRE,e.facing)
-		else:
-			var a=-2.15 if e.facing else -.99
-			weapon(hand+Vector2(-1 if e.facing else 1,0)*(37 if big else 16),a,46 if big else 25,id)
+		var id=1 if e.boss==0 else 2 if e.boss==6 else 11 if e.kind==3 else 0
+		swing_arm(e,id,pose[1],aim,wind,act,contact)
 	elif not big and e.kind==8:
 		var dir=aim if wind>0 or e.swing>0 else Vector2(-1 if e.facing else 1,0)
-		var mid=hand+dir*14
-		var nock=mid-dir*(5+wind*11)
+		var mid=hand+dir*(14+wind*4)
+		var nock=mid-dir*(5+wind*19)
+		limb(hand,mid,Color("8fbd65"),dir.orthogonal()*4)
+		limb(hand,nock,GOLD,-dir.orthogonal()*6)
 		for a in [-1,1]:
 			var tip=mid+dir.orthogonal()*a*12-dir*5
 			line(tip,nock,SILVER)
@@ -466,6 +695,15 @@ func draw_enemy(e,p):
 	elif progress>0 and e.move not in Beasts.SHOTS and e.move not in Beasts.BLASTS and e.move not in Beasts.CHARGES:
 		jaws_or_claws(hand+aim*(10 if big else 3),aim.angle(),progress,e.move=="bite" or e.boss==7)
 	var y=body.y-(108 if big else FOE_SIZE[e.kind]+5)
+	if e.get("alert",0.)>0:
+		var dot=Vector2(p.x,y-19-abs(sin(e.alert*8))*4)
+		diamond(dot,10,14,SHADOW)
+		diamond(dot,8,12,Color("da473c"))
+		box(dot.x-3,dot.y-8,6,10,SHADOW)
+		box(dot.x-2,dot.y-7,4,8,WHITE)
+		box(dot.x-3,dot.y+3,6,5,SHADOW)
+		box(dot.x-2,dot.y+3,4,4,WHITE)
+		for sign_x in [-1,1]:line(dot+Vector2(sign_x*10,0),dot+Vector2(sign_x*15,-5),GOLD,2)
 	if not big and e.id in [0,1] and area=="maze" and stats.quests[maze().guide+3]==1:
 		text("Guard",p.x,y-24,FIRE,1,1)
 	if not big and (e.hp<e.max or e.wind>0 or e.stun>0):
@@ -473,7 +711,7 @@ func draw_enemy(e,p):
 		box(p.x-12,y,24*e.hp/e.max,3,FIRE)
 	if big:return
 	if e.stun>0:text("* * *",p.x,y-11,DIAMOND,1,1)
-	elif e.wind>0:
+	elif e.wind>0 and e.move not in Beasts.SHOTS and e.get("alert",0.)<=0:
 		text("!",p.x,y-14,DIAMOND if e.wind<=PARRY and e.move not in Beasts.SHOTS else GOLD,1,1)
 		box(p.x-13,y-5,26,4,SHADOW)
 		box(p.x-12,y-4,24*wind,2,GOLD)
@@ -510,32 +748,64 @@ func draw_hero():
 			var k=fposmod(walk_clock*.15+.33*i,1.)
 			var a=p-aim*(12+15*k)+Vector2(0,-3-i*5)
 			line(a,a-aim*6,Color(PAPER,(1.-k)*.6))
+	var progress=1.-swing/(.5 if heavy else .28) if swing>0 else 0.
+	var contact=.56 if heavy else .25
+	var pull=sin(PI*clampf(progress/contact,0.,1.)) if swing>0 else 0.
+	var drive=smoothstep(.0,contact,progress)*(1.-smoothstep(contact+.04,1.,progress))
+	var spear=style in ["spear","fork","glaive"]
+	var hammer=style=="maul"
+	var sign_x=-1 if flipped else 1
+	var stride=sin(walk_clock*1.7) if walking else 0.
+	var metal=Color(Gear.CLOTH[stats.armor])
+	var guard=1. if shield>0 else 0.
+	# Plant the forward boot and sink the hips before transferring weight.
+	var hip=body-Vector2(0,9)+aim*(drive*5-pull*2)+Vector2(0,2*pull+3*drive+2*guard)
+	for side in [-1,1]:
+		var stretch=side*(5.+(6 if spear else 4)*drive+guard*2)
+		var lift=maxf(0.,side*cos(walk_clock*1.7))*4 if walking else 0.
+		var foot=p+Vector2(sign_x*(stretch+side*stride*4),-lift-2+stride*side*2)+aim*drive*side*3
+		var knee=hip.lerp(foot,.52)+Vector2(sign_x*(2+side*2),-2-drive*2)
+		limb(hip+Vector2(side*sign_x*3,0),foot,metal,knee-hip.lerp(foot,.5))
+		box(foot.x-5,foot.y-3,10,6,SHADOW)
+		box(foot.x-4,foot.y-2,8,3,metal.darkened(.47))
+		box(foot.x-3,foot.y-2,5,1,SILVER)
+	var tilt=sign_x*((.37 if spear else .27)*drive-(.38 if hammer else .19)*pull+.18*guard+.046*stride)
+	var center=hip-Vector2(0,5+absf(stride)*2)
+	var arm=center+Vector2(sign_x*8,0)
+	var grip=arm+Vector2(sign_x*(5+stride*3),3-guard*9)
+	var rear=aim.y<-.16
+	var wrist=center+Vector2(sign_x*(-12+3*stride),2-pull*6)
+	if (spear or hammer) and swing>0:wrist=hip-Vector2(sign_x*11,1)
+	var hook=wrist+Vector2(stride*1.8,12-4*drive)
+	if swing<=0 or not (spear or hammer):limb(center-Vector2(sign_x*7,1),wrist,metal,Vector2(-sign_x*3,-2))
+	if rear and swing<=0:weapon(grip,-PI*.5+.52*sign_x,54 if spear else 25,stats.weapon)
+	surface.draw_set_transform(center.round()+shake,tilt)
+	spr("body%d_%d"%[stats.armor,int(rear)],Vector2(0,14),1,col,flipped)
+	surface.draw_set_transform(shake)
+	spr("lantern",hook,.91)
 	if swing>0:
-		var progress=1.-swing/(.5 if heavy else .28)
-		var contact=.57 if heavy else .30
-		var thrust=sin(clampf(progress/contact,0,1)*PI/2) if progress<contact else (1.-progress)/(1.-contact)
-		body+=aim*(thrust*(12 if heavy else 8)-3)
-		body.y+=round(3*cos(progress*TAU))
-		spr(hero_frame(frame),body,1,col,flipped)
-		sweep(body-Vector2(0,15),aim.angle(),progress,heavy,stats.weapon,edge,flipped)
+		var shoulder=center+aim*((8 if spear else 4)*drive-3*pull)
+		sweep(shoulder,aim.angle(),progress,heavy,stats.weapon,edge,flipped)
 	else:
-		spr(hero_frame(frame),body,1.,col,flipped)
-		var length=42 if style in ["spear","fork","glaive"] else 14 if style=="knife" else 21
-		weapon(body+Vector2(-12 if flipped else 12,-10+frame%2),-2.1 if flipped else -1.04,length,stats.weapon)
+		limb(arm,grip,metal,Vector2(sign_x*2,1))
+		if not rear:
+			var a=-PI*.5+sign_x*(.59+stride*.09-.36*guard)
+			weapon(grip,a,54 if spear else 18 if style=="knife" else 26,stats.weapon)
+		gauntlet(grip,metal.lightened(.32))
 	if shield>0 or parry_flash>0:
-		var center=body-Vector2(0,17)
+		var aura=body-Vector2(0,17)
 		var k=1.-shield/PARRY
 		ring(p,35-k*10,DIAMOND,2)
 		for i in 4:
 			var a=TAU*i/4+k*.65
-			surface.draw_arc(center,23,a,a+1.3,10,DIAMOND,2.)
-			diamond(center+Vector2.from_angle(a)*23,2,3,WHITE)
+			surface.draw_arc(aura,23,a,a+1.3,10,DIAMOND,2.)
+			diamond(aura+Vector2.from_angle(a)*23,2,3,WHITE)
 		if parry_flash>0:
 			var t=1.-parry_flash/.38
 			for i in 12:
 				var ray=Vector2.from_angle(i*TAU/12+.3)
-				line(center+ray*(13+46*t),center+ray*(34+31*t),Color(WHITE,1.-t),3)
-			surface.draw_arc(center,20+29*t,0,TAU,32,Color(DIAMOND,1.-t),3.)
+				line(aura+ray*(13+46*t),aura+ray*(34+31*t),Color(WHITE,1.-t),3)
+			surface.draw_arc(aura,20+29*t,0,TAU,32,Color(DIAMOND,1.-t),3.)
 
 var incoming=INF
 
@@ -544,7 +814,7 @@ func impact_time(origin,dir,distance,speed):
 	var across=absf(rel.cross(dir))
 	var ahead=rel.dot(dir)
 	if across>=.34 or ahead<0 or ahead>distance+.34:return INF
-	if area=="maze" and not maze().clear_path(origin,hero):return INF
+	if area=="maze" and not maze().shot_clear(origin,hero):return INF
 	return maxf(0.,(ahead-sqrt(.34*.34-across*across))/speed)
 
 func draw_shots():
@@ -642,12 +912,12 @@ func dungeon():
 				if n in m.furniture:
 					var at=p+Vector2(0,3)
 					var item=m.furniture[n]
+					if n in m.tiles and item in ["bones","rubble","fern","shrooms","flowers","shards"]:
+						at+=Vector2(absi(hash(n))%15-7,absi(hash(n.y))%7-3)
 					if item in ["throne","table","feast","banner","books","rack"]:lamp(at-Vector2(0,19),89,.4)
-					layer(at,"prop",item)
+					if item in ["bones","rubble","shards","flowers"]:ground_item(at,item)
+					else:layer(at,"prop",item)
 					if item in ["geode","candles"] and absf(at.x-320)<190 and absf(at.y-180)<124:lamp(at-Vector2(0,16),40,-.6 if item=="geode" else .75)
-				if trail_time>0 and n in trail:
-					var blink=sin(time*5-trail.find(n)*.66)
-					diamond(p,3+blink,2,DIAMOND)
 				if depth==1 and variant in ["1","2","4"]:
 					var wave=Vector2(sin(time*2+p.x)*4,sin(time+p.y)*2)
 					line(p+wave,p+wave+Vector2(8,0),Color("62ceb793"))
@@ -669,11 +939,11 @@ func dungeon():
 		if depth!=pack.level:continue
 		var p=screen_pos(Vector2(pack.pos))
 		if p.distance_to(Vector2(320,180))<420:layer(p,"pack")
-	var gate=screen_pos(Vector2(m.end))
+	var gate=screen_pos(Vector2(m.doorways[m.end]))
 	var unlocked=burn>=0 if depth==4 else st().wards.size()==3
-	layer(gate,"gate","lit" if unlocked else "gate")
+	layer(gate,"gate",["lit" if unlocked else "gate",m.doorways[m.end]-m.end])
 	if gate.distance_to(Vector2(320,180))<430:lamp(gate-Vector2(0,14),65,1)
-	layer(screen_pos(Vector2(m.start))-Vector2(0,14),"gate","open")
+	layer(screen_pos(Vector2(m.doorways[m.start])),"gate",["open",m.doorways[m.start]-m.start])
 	if depth==4 and burn>=0:
 		# Fleeting sparks drift towards the exit at crossroads.
 		var here=Vector2i(hero.round())
@@ -686,15 +956,80 @@ func dungeon():
 					box(p.x-1,p.y-1,2,2,WHITE)
 					break
 
+func path_lights(points,color):
+	var head=fposmod(age*3.8,5.)
+	for i in range(points.size()-1):
+		var here=screen_pos(Vector2(points[i]))
+		var next=screen_pos(Vector2(points[i+1]))
+		if here.distance_to(screen_pos(hero))>272:continue
+		for j in 4:
+			var p=here.lerp(next,j*.25)
+			if j==2 and i%2==1:lamp(p,41,-.51)
+			if p.distance_to(screen_pos(hero))<14:continue
+			var k=1.-fposmod(head-i-.25*j,5.)/5.
+			var pulse=k*k*k
+			var glow=Color(color,.23+.24*pulse)
+			surface.draw_circle(p,4+pulse*4,glow)
+			diamond(p,2.5+2.4*pulse,2.+pulse*2,color)
+			if pulse>.4:glint(p,3.*pulse,WHITE)
+			diamond(p,1,1,WHITE)
+			if j==2:
+				var d=(next-here).normalized()
+				for a in [-1,1]:line(p+d*5,p-d*2+d.orthogonal()*a*4,Color(color,.92),1.75)
+
+func routes():
+	if area!="maze":return
+	if trail_time>0 and trail:path_lights([maze().people[maze().guide]]+trail,Color("70f5c7"))
+	if not bag_path.is_empty():
+		var pos=Vector2i(hero.round())
+		var points=[pos]
+		for i in 9:
+			var last=pos
+			for d in Maze.DIRS:
+				if bag_path.get(last+d,99999)<bag_path.get(last,0):
+					pos=last+d
+					points.append(pos)
+					break
+			if pos==last:break
+		path_lights(points,Color("7acbff"))
+
+func transformation(p,e):
+	var fraction=1.-changing/1.45
+	var pos=screen_pos(reveal_from).lerp(p,smoothstep(.38,.72,fraction))
+	var pulse=sin(PI*fraction)
+	shadow(pos,15)
+	lamp(pos-Vector2(0,17),113,-pulse)
+	ring(pos,19+pulse*18,Color("ef72ff"),2)
+	if fraction<.57:
+		spr("npc"+str(maze().guide+2),pos+Vector2(sin(time*63)*pulse*4,-pulse*9),1.,Color(1.35,1.-pulse*.74,1.5))
+	else:draw_enemy(e,pos)
+	for i in 18:
+		var phase=TAU*i/18+fraction*4.8
+		var h=fposmod(i*.37+fraction*2.,1.)
+		var q=pos+Vector2(cos(phase)*(9+24*pulse),sin(phase)*10-h*61.)
+		diamond(q,3*pulse,7*pulse,Color("b344ef"))
+		diamond(q,pulse,4*pulse,WHITE)
+	if absf(.56-fraction)<.14:glint(pos-Vector2(0,24),38*(1.-absf(.56-fraction)/.14),Color("ff8cda"))
+
+var ash=[]
 func draw_ash():
-	for j in 108:
-		var x=fposmod(j*47.61+time*(22+j%19)+11*sin(j+time*2),640)
-		var y=360-fposmod(time*(14+j%27)+j*45.14,360)
-		var c=Color("f5dfc9") if j%4==1 else GOLD if j%2 else FIRE
-		if j%3==0:
-			line(Vector2(x-3,y+4),Vector2(x,y),Color(c,.45),2)
-			diamond(Vector2(x,y),2,3,c)
-		else:box(x,y,2,2+int(sin(time*6+j)),Color(c,.88))
+	if not ash:
+		var random=RandomNumberGenerator.new()
+		random.seed=stats.seed
+		for j in 93:
+			ash.append([random.randf_range(0,690),random.randf_range(0.,7.),random.randf_range(13.,82.),random.randf_range(-8.,44.),random.randf_range(.7,3.8),random.randf_range(4.,28.),random.randf_range(.6,2.35)])
+	for item in ash:
+		var t=age+item[1]*10.
+		var gust=sin(age*1.3)*12.+sin(age*.38)*29.
+		var drift=t*item[4]
+		var x=fposmod(item[0]+t*item[3]+gust*item[6]+item[5]*sin(drift)+6*cos(drift*2.7),690.)-25.
+		var y=386.-fposmod(t*item[2]+item[5]*.53*cos(drift*.92)+5.*sin(drift*2.1),410.)
+		var p=Vector2(x,y)
+		var glow=.58+.36*sin(t*7.+item[0])+.06*cos(drift)
+		var c=Color("fce5c9") if item[2]<34 else Color("ffb857") if item[0]<230 else FIRE
+		var v=Vector2(item[3]+cos(drift)*item[5]*item[4],-item[2]).normalized()
+		if item[6]>1.75:line(p-v*item[6]*2.2,p,Color(c,glow*.48),2.)
+		diamond(p,item[6],item[6]*(1.25+.35*cos(drift)),Color(c,glow))
 
 func _draw():
 	surface=self
@@ -707,6 +1042,8 @@ func _draw():
 		"ante","memorial":archive_room()
 		"passage":passage()
 		"maze":dungeon()
+	routes()
+	for mark in fractures:fracture_art(mark)
 	for h in hazards:
 		var p=screen_pos(h.p)
 		ring(p,48,FIRE,2)
@@ -726,10 +1063,15 @@ func _draw():
 	draw_shots()
 	foreground()
 
+	var tones=[Color("ffcd72"),Color("94e6ff"),Color("b6f884"),GOLD,Color("ffda82")]
 	for i in 42:
 		var x=fmod(i*123.456+6*sin(i+time)+20,640)
 		var y=360-fmod(i*71.72+time*(3+i%8),360)
-		box(x,y,1,1,Color(1,.8,.39,.45+.4*sin(i*3+time*1.8)))
+		var tint=Color(tones[depth],.45+.4*sin(i*3+time*1.8))
+		if area=="maze" and depth in [2,4] and i%6==0:
+			var leaf=Vector2(x+sin(time+i)*17.,360-y)
+			line(leaf,leaf+Vector2(4*cos(time*4+i),2),tint,2)
+		else:box(x,y,1,1,tint)
 	for z in particles:box(z[0].x,z[0].y,2,2,z[3])
 	for z in popups:text(z[1],z[0].x,z[0].y,z[3],1,1)
 	lighting.set_shader_parameter("lamps",lamps)

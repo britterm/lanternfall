@@ -76,10 +76,12 @@ func verify_death():
 	var gold=g.stats.gold
 	var ore=g.stats.ore
 	g.place_light()
+	var chart=lab.revealed.duplicate()
+	var lit=lab.torches.duplicate()
 	var map_seed=g.st().seed
 	g.fall("Test")
 	verify(g.mode=="dead" and g.stats.gold==0 and g.stats.potions==0 and g.stats.ore==0,"drop belongings")
-	verify(g.depth==1 and g.hero==Vector2(lab.start) and g.st().lights.is_empty() and g.st().wards.is_empty(),"floor restart")
+	verify(g.depth==1 and g.hero==Vector2(lab.start) and g.maze().torches==lit and g.maze().revealed==chart and g.st().wards.is_empty(),"floor restart preserves torches and chart")
 	verify(g.st().seed==map_seed and lab.tiles==g.maze().tiles,"same layout on retry")
 	verify(g.fallen.pos==stash and g.fallen.left>=90,"timed bag marker")
 	g.confirm_item()
@@ -149,7 +151,7 @@ func verify_mounts():
 		if pair.is_empty():continue
 		g.hero=Vector2(cell)
 		g.face=Vector2(pair[0]-pair[1])
-		g.place_light()
+		press_mouse(MOUSE_BUTTON_MIDDLE)
 		verify(m.torches.get(pair[0])==pair[1] and cell in m.revealed,"mount on a wall and reveal the map")
 		g.place_light()
 		verify(m.torches.size()==count+1 and g.st().lights.size()==1,"do not stack fixtures")
@@ -158,6 +160,13 @@ func verify_mounts():
 		verify(g.maze().torches==m.torches and g.maze().can_stand(Vector2(g.maze().last)),"wall mounts persist, travel targets stay on walkable tiles")
 		break
 	verify(g.st().lights.size()==1,"a reachable support was found")
+	var chart=g.maze().revealed.duplicate()
+	g.fall("Map memory")
+	g.confirm_item()
+	verify(g.maze().torches==m.torches and chart==g.maze().revealed and g.st().lights.size()==1,"mouse torch and revealed tiles survive death")
+	g.layouts[0]=null
+	g.ensure_floor(0)
+	verify(g.maze().torches==m.torches and chart==g.maze().revealed,"retry torch memory survives regeneration")
 	print("Wall-only light placement and map persistence verified")
 
 func verify_story():
@@ -222,9 +231,9 @@ func verify_story():
 				verify(g.depth==1 and g.hero==Vector2(g.maze().start),"map selection does not teleport")
 				g.portal()
 				verify(g.area=="hall","portal to hall")
-				use(g.SHORTCUTS[0])
-				verify(g.depth==0 and g.hero==Vector2(m.start),"floor door to start")
-				g.portal()
+				use(g.SOUTH)
+				verify(g.area=="passage","B4 reached through the original passage")
+				use(Vector2(320,87))
 				use(g.SHORTCUTS[1])
 				verify(g.depth==1 and g.stats.top==1,"new shortcut appears on discovery")
 		if i==2:
@@ -305,6 +314,10 @@ func verify_encounters():
 		verify(g.tracked==key+4,"track latest quest")
 		g.navigate(KEY_LEFT)
 		verify(g.tracked==key+1 and g.map_index==level,"cycle to vault objective")
+		press_mouse(MOUSE_BUTTON_WHEEL_UP)
+		verify(g.map_zoom==2 and g.map_focus==Vector2(m.secret),"zoom to selected quest")
+		press_mouse(MOUSE_BUTTON_WHEEL_DOWN)
+		verify(g.map_zoom==1 and g.map_focus==Vector2.ZERO,"restore map overview")
 		var rows=g.QuestBook.active(g)
 		verify(rows.size()==2 and rows[0].goal==m.secret and rows[1].goal==m.loot[-1],"map coordinates")
 		g.navigate(KEY_LEFT)
@@ -314,6 +327,9 @@ func verify_encounters():
 		verify(g.stats.quests[key+4]==2,"recover treasure")
 		use(m.people[key+2])
 		close_dialog()
+		verify(g.changing>0,"impostor transformation begins")
+		tick(1.47)
+		verify(g.changing==0.,"impostor reveal completes")
 		verify(not g.visible_npc(key+2) and g.enemies[-1].id==500,"impostor becomes hostile")
 		use(m.people[key+3])
 		close_dialog()
@@ -327,6 +343,9 @@ func verify_encounters():
 		verify(g.area=="vault" and g.enemies[0].boss==level+3,"correct secret keeper")
 		fight_boss()
 		close_dialog()
+		var trophy=g.Gear.TROPHIES[level]
+		var bank=g.stats.plates if trophy[0] else g.stats.blades
+		verify(bank[trophy[1]]>=trophy[2],"guaranteed rare item from keeper")
 		verify(level in g.stats.relics and g.stats.quests[key+1]==2 and not g.st().boss,"bound relic independent from main boss")
 		if level==1:
 			verify(not g.stats.bone_key,"key drops separately from relic")
@@ -368,7 +387,12 @@ func verify_loadout():
 	var hits=0
 	for id in 60:
 		if g.Gear.offer(g,id,true)!="":hits+=1
-	verify(hits>=26 and -1 not in g.stats.blades.slice(3),"armed drops are common")
+	verify(hits>=26 and g.stats.blades[4]>=0 and g.stats.blades[11]==-1 and g.stats.blades[7]==-1,"armed drops respect floor pools")
+	for i in range(1,5):
+		g.seed_debug(i)
+		for id in 200:g.Gear.offer(g,id,true)
+		for index in g.Gear.ARM_POOLS[i]:verify(g.stats.blades[index]>=0,"floor weapon drops")
+		for index in g.Gear.SUIT_POOLS[i]:verify(g.stats.plates[index]>=0,"floor armor drops")
 	g.seed_debug(0,"boss")
 	var foe=g.enemies[0]
 	g.hero=foe.p+Vector2(100,0)
@@ -401,7 +425,7 @@ func verify_loadout():
 func verify_actions():
 	g.seed_debug(0,"boss")
 	g.hurt_cd=0
-	g.navigate(KEY_F)
+	g.navigate(KEY_SPACE)
 	var p=g.hero
 	g.harm(3)
 	tick(.35)
@@ -422,6 +446,10 @@ func verify_actions():
 		g.shots.clear()
 	g.seed_debug(0)
 	var m=g.maze()
+	m.tiles={Vector2i.ZERO:true,Vector2i(1,0):true,Vector2i.ONE:true}
+	var glance=Vector2(1.,.93)
+	verify(m.clear_path(Vector2.ZERO,glance) and not m.shot_clear(Vector2.ZERO,glance),"projectile width catches a grazing corner")
+	verify(m.shot_clear(Vector2.ZERO,Vector2(1.,.35)),"open fire lane remains usable")
 	m.tiles={Vector2i.ZERO:true,Vector2i.ONE:true,Vector2i(2,0):true}
 	verify(not m.clear_path(Vector2.ZERO,Vector2.ONE),"closed diagonal corner blocks rays")
 	verify(m.ray_length(Vector2.ZERO,Vector2(2,0))<.5,"ray stops at wall face")
@@ -459,12 +487,51 @@ func verify_actions():
 	use(g.NORTH)
 	verify(g.area=="memorial" and g.stats.archive,"unlock archive")
 	use(Vector2(320,157))
-	verify(g.mode=="talk" and "Xavier" in g.dialog[0],"inspect tapestry")
+	verify(g.mode=="talk" and "Xavier" in g.dialog[0] and "creat" in g.dialog[0],"inspect tapestry")
 	close_dialog()
 	use(g.SOUTH)
 	use(g.SOUTH)
 	verify(g.area=="maze" and g.depth==1 and g.maze().can_stand(g.hero),"leave archive safely")
 	print("Dodge, volley walls, portal, equipment and archive verified")
+
+func press_mouse(button):
+	var click=InputEventMouseButton.new()
+	click.button_index=button
+	click.pressed=true
+	click.position=Vector2(501,180)
+	g.mouse_input(click)
+
+func verify_bindings():
+	g.set_mode("debug")
+	g.navigate(KEY_T)
+	verify(g.area=="memorial" and g.depth==1 and g.nearest()[1]=="Inspect tapestry","debug tapestry jump")
+	g.seed_debug(0,"hammer")
+	press_mouse(MOUSE_BUTTON_LEFT)
+	verify(not g.heavy and g.swing>0 and g.screen_delta(g.face).x>0,"mouse slash follows pointer")
+	tick(.12)
+	verify(g.fractures.size()==1 and g.fractures[0].chips.size()>10,"hammer strikes ground once")
+	tick(.23)
+	press_mouse(MOUSE_BUTTON_RIGHT)
+	verify(g.shield==g.PARRY,"mouse parry")
+	g.navigate(KEY_SPACE)
+	verify(g.roll==g.ROLL_DURATION and g.shield==0,"Space rolls")
+	g.seed_debug(4,"gates")
+	for i in range(1,5):
+		g.hero=g.SHORTCUTS[i]
+		verify(g.nearest()[1]=="Enter "+g.FLOORS[i],"unlocked doorway")
+	g.hero=g.SOUTH
+	verify(g.nearest()[1]=="South passage","B4 still uses south passage")
+	g.seed_debug(3,"dining")
+	var m=g.maze()
+	var diner=g.enemies.filter(func(e):return e.id in m.diners)[0]
+	g.hero=diner.p+Vector2(3,0)
+	var spot=diner.p
+	g.Beasts.tick(g,diner,.1)
+	verify(diner.p==spot and not diner.get("awake",false),"feasting monsters stay until approached")
+	g.hero=diner.p
+	g.Beasts.tick(g,diner,.1)
+	verify(diner.awake and diner.alert>0,"diner notices intruder")
+	print("Mouse, roll, map, gates and feast checks passed")
 
 func play():
 	if "--debug" not in OS.get_cmdline_user_args():
@@ -485,6 +552,7 @@ func play():
 	verify_encounters()
 	verify_loadout()
 	verify_actions()
+	verify_bindings()
 	if failed:
 		quit(1)
 		return

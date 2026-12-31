@@ -23,7 +23,7 @@ func smoke():
 	for screen in ["","debug","shop","armory","pause","controls","journal","confirm"]:
 		game.set_mode(screen)
 		await frame()
-	for i in 10:
+	for i in 11:
 		game.set_mode("debug")
 		game.selected=i
 		await frame()
@@ -36,6 +36,13 @@ func smoke():
 				await frame()
 	for place in ["key","wall","ante","tribute"]:
 		game.seed_debug(1,place)
+		await frame()
+	game.seed_debug(0,"hammer")
+	for i in game.Gear.WEAPONS.size():
+		game.stats.weapon=i
+		game.swing_cd=0
+		game.attack(true)
+		game.swing=.22
 		await frame()
 	game.seed_debug(0,"range")
 	game.Beasts.prepare(game,game.enemies[0])
@@ -58,12 +65,16 @@ func smoke():
 		game.open_map()
 		await frame()
 		game.choose_quest(m.guide+1)
+		game.zoom_by(2)
 		await frame()
+		game.zoom_by(-2)
 		game.set_mode("")
 		game.fall("Test")
 		await frame()
 		game.confirm_item()
 		game.hero=Vector2(game.fallen.pos)
+		await frame()
+		game.seed_debug(level,"relic")
 		await frame()
 		game.seed_debug(level,"secret")
 		game.Beasts.prepare(game,game.enemies[0])

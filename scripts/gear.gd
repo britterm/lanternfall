@@ -36,6 +36,19 @@ static func expand(stats):
 	if not stats.has("bone_key"):stats.bone_key=false
 	if not stats.has("archive"):stats.archive=false
 
+# A distinct regular pool per floor. Missed items can still drop on later
+# floors after the local collection is complete. Keep relic gear exclusive.
+const ARM_POOLS=[[4,5],[7,8],[6],[9],[12,13]]
+const SUIT_POOLS=[[3],[4],[6,7],[8],[9,10]]
+const TROPHIES=[[false,3,2],[true,5,2],[false,10,2],[false,11,2],[true,11,3]]
+
+static func trophy(g):
+	var award=TROPHIES[g.depth]
+	var bank=g.stats.plates if award[0] else g.stats.blades
+	var title=ARMORS[award[1]] if award[0] else WEAPONS[award[1]]
+	bank[award[1]]=maxi(bank[award[1]],award[2])
+	return title+" +"+str(bank[award[1]])
+
 static func offer(g,source,armed=false,chest=false):
 	var value=absi(hash(Vector3i(g.stats.seed+int(chest)*900,g.depth,source)))
 	if value%100>=(67 if armed else 40 if chest else 13):return ""
@@ -44,7 +57,14 @@ static func offer(g,source,armed=false,chest=false):
 	var titles=ARMORS if armor else WEAPONS
 	# Prefer discoveries over duplicates. Excess gear becomes forge material.
 	var available=[]
-	for id in range(3,stock.size()):available.append(id)
+	var pools=SUIT_POOLS if armor else ARM_POOLS
+	for floor_id in range(g.depth,-1,-1):
+		for id in pools[floor_id]:
+			if stock[id]<0:available.append(id)
+		if available:break
+	for i in g.stats.relics:
+		var reward=TROPHIES[i]
+		if reward[0]==armor and stock[reward[1]]<0:available.append(reward[1])
 	# Quest rewards can drop again after their owner sells them.
 	for id in [1,2]:
 		if g.stats.quests[([0,1,5] if armor else [0,4,2])[id]]==2:available.append(id)

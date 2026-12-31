@@ -18,7 +18,24 @@ func _init():
 			if i==1:
 				assert(Maze.VEIL in m.distances(m.start))
 				assert(m.can_stand(Vector2(Maze.VEIL)+Vector2.LEFT*1.3))
-			if i==3:assert("Dining Hall" in m.room_names and "Throne Room" in m.room_names)
+			assert(m.doorways.size()==2)
+			for step in [m.start,m.end]:
+				var arch=m.doorways[step]
+				assert(not m.can_stand(Vector2(arch)) and arch in m.blocked)
+			if i==4:
+				var safe=[m.start]
+				var visits={m.start:true}
+				while safe:
+					var p=safe.pop_back()
+					for dir in m.DIRS:
+						var n=p+dir
+						if n.length()>6.5 and n in m.tiles and n not in visits:
+							visits[n]=true
+							safe.append(n)
+				assert(m.secret in visits)
+			if i==3:
+				assert(m.diners.size()>=m.room_names.count("Dining Hall")*4)
+				assert("Dining Hall" in m.room_names and "Throne Room" in m.room_names)
 			for wall in m.torches:
 				assert(wall not in m.tiles and m.torches[wall] in m.tiles)
 				assert(wall.distance_squared_to(m.torches[wall])==1)

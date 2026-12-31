@@ -24,21 +24,21 @@ The new layouts have their own save slot. Older saves are left untouched. Use th
 | --- | --- |
 | WASD or arrows | Move. Use two keys together to follow a diagonal corridor. |
 | E or Enter | Interact, talk, confirm a menu choice or open a door. |
-| J or left click | Quick slash. A nearby foe in reach is targeted automatically. |
-| K or right click | Heavy sweep. Use it against a stunned foe. |
-| Space | Tap to parry as the attack cue or incoming projectile turns teal. The final 250 ms before impact count. Early or late blocks give no damage reduction. |
+| Left click | Aim a quick attack at the pointer. J auto-aims at a nearby foe. |
+| F + left click | Hold F while clicking for a heavy attack. K auto-aims. |
+| Right click or I | Parry during the final 250 ms before impact. Watch the incoming shot indicator below the hero for the teal window. An early or late parry takes full damage. |
 | H | Drink a tonic to restore six health. |
 | Shift | Hold while moving to sprint. |
-| F | Roll in the movement direction or along your facing. You are invulnerable for 0.4 seconds. Watch the teal recharge bar. |
+| Space | Roll in the movement direction or along your facing. You are invulnerable for 0.4 seconds. Watch the teal recharge bar. |
 | P | Create a round-trip portal in the maze and step into Hearth Hall. Press E on the center circle to return to the same spot. Portals close during the fire. |
-| L | Attach a torch to nearby masonry or a tree trunk. Face a wall to favor it. Torches are unlimited. |
-| M | Open or close the torch map. Click a quest or use Left and Right to select it. Only its goal pulses pink. Up and Down browse discovered floors. Enter closes the map. |
-| Q | View objectives, side quests, equipment, run seed and current floor time. Left and Right page through active quests. |
+| Middle click or L | Attach a torch to nearby masonry or a tree trunk. Face a wall to favor it. Torches are unlimited. |
+| M | Open or close the torch map. Click a quest or use Left and Right to select it. Only its goal pulses pink. Up and Down browse discovered floors. Zoom with the wheel or + and -, then drag to pan. Recenter returns to your hero on the current floor. |
+| Q | View objectives, side quests, equipment, run seed and current floor time. Left and Right page through active quests. Click one to locate its goal on the map. |
 | Esc | Close a menu or pause. Press E on Music to change its volume or on Soundtrack to switch between Retro and Full. |
 
 ## The ascent
 
-Speak to Orin for advice on the Warden, then take the south door to meet Corin. Activate three crystal wards on each underground floor to open its far gate. Only fixed torchlight records paths. The lantern travels with you and a few wall sconces reveal distant chests. Each floor you enter adds a labeled doorway to Hearth Hall. Step through a doorway to return to that floor’s entrance. Only one portal can be open at a time. Returning to its floor through another entrance closes the link.
+Speak to Orin for advice on the Warden, then take the south door to meet Corin. Activate three crystal wards on each underground floor to open its far gate. Only fixed torchlight records paths. The lantern travels with you and a few wall sconces reveal distant chests. The south passage always leads to B4. The four higher floors add labeled doorways to Hearth Hall when you reach them. Step through a doorway to return to that floor’s entrance. Only one portal can be open at a time. Returning to its floor through another entrance closes the link.
 
 | Floor | Landmark | Route onward |
 | --- | --- | --- |
@@ -50,28 +50,30 @@ Speak to Orin for advice on the Warden, then take the south door to meet Corin. 
 
 Each floor has four regular enemy types, including a ranged attacker. Watch how each enemy winds up before you commit to a swing. Guardians have four moves and secret keepers have three. They pick attacks at random and cannot use the same one twice in a row.
 
-Talk to scouts at junctions for a trail of blue sparks. Some strangers share a treasure location and others may attack. Free a captive by defeating both guards, then speak to the captive to collect the reward. The 20 side quests include five treasure hunts and five hidden rooms. Follow a storyteller's clue to a gold wall marking and press **E** beside it. Each hidden keeper drops a different permanent relic that binds to your lantern automatically.
+Talk to scouts at junctions for a trail of blue sparks. Some strangers share a treasure location and others may attack. Free a captive by defeating both guards, then speak to the captive to collect the reward. The 20 side quests include five treasure hunts and five hidden rooms. Follow a storyteller's clue to a gold wall marking and press **E** beside it. Each miniboss drops a permanent relic and a rare upgraded weapon or armor piece. The relic binds to your lantern and the gear goes to the armory.
+
+In the castle, approach the dining tables carefully. The monsters there will abandon their feast if you get close or strike them. In the woods you can reach the wolf's den before entering the central clearing.
 
 After defeating the Choir of Bones in the Ancient Ruins, collect the skeleton key in the center of the crypt. Its inscription hints at another hidden room on that floor.
 
 ## Gear
 
-Find 14 weapons and 12 armor sets through quests, chests and monster drops. Armed enemies drop gear more frequently. New finds go to the armory. Spears and forks thrust farther, knives strike quickly and heavy weapons swing in a wide arc. Frost slows pursuit, fire and poison deal damage over time, and lightning can jump to another visible target. Armor perks include faster movement, resistance to fire or incoming shots, improved healing and a shorter roll cooldown.
+Find 14 weapons and 12 armor sets through quests, chests and monster drops. Each floor has a different pool of gear. Later floors can fill gaps after you collect the local items. Armed enemies drop gear more frequently. New finds go to the armory. Spears and forks thrust farther, knives strike quickly and heavy weapons swing in a wide arc. Frost slows pursuit, fire and poison deal damage over time, and lightning can jump to another visible target. Armor perks include faster movement, resistance to fire or incoming shots, improved healing and a shorter roll cooldown.
 
 In the shop or armory, click a category and scroll with the wheel, or use Left and Right for categories and Up and Down for items. Select a row to preview it, then click the action below the preview or press E. The armory can upgrade any owned piece for ore. The shop sells supplies and lantern and health upgrades and pays gold for spare gear. Starting gear and equipped items stay out of the sale list.
 
-Death restarts the current floor with the same layout and resets monsters, chests, player lights and wards. Gold, ore, amber and tonics drop in a pack. Your gear, upgrades and quests survive. A death in a separate boss room leaves the pack outside its gate so you can retrieve it before reopening the room. Each bag has its own countdown of 90 seconds plus 1.35 seconds per step on the shortest recovery route. Follow the teal guide, find the pack icon on the map and press E to collect it. Menus pause play and timers.
+Death restarts the current floor with the same layout and resets monsters, chests and wards. Your mounted torches and the paths they revealed stay on the map. Gold, ore, amber and tonics drop in a pack. Your gear, upgrades and quests survive. A death in a separate boss room leaves the pack outside its gate so you can retrieve it before reopening the room. Each bag has its own countdown of 90 seconds plus 1.35 seconds per step on the shortest recovery route. Follow the trail of blue sparks, find the pack icon on the map and press E to collect it. Menus pause play and timers.
 
 ## Original soundtrack
 
 [Open Sound test](https://britterm.github.io/lanternfall/?debug=1&listen=1) · [Compare Cinderheart](https://britterm.github.io/lanternfall/?debug=1&listen=8) · [Hear the wildfire chase](https://britterm.github.io/lanternfall/?debug=1&listen=14)
 
-Click the game or press a key to enable browser audio. In the playtest selector, press **M** for Sound test. Click a title to play it or use Up, Down and Enter. Click the timeline to seek. Press Left or Right to compare versions at the same moment. Press Esc to return to the selector. Debug links accept `&listen=1` through `&listen=14` and `&mix=full`.
+Click the game or press a key to enable browser audio. In the playtest selector, press **M** for Sound test. Click a title to play it or use Up, Down and Enter. Click the timeline to seek. Press Left or Right to compare versions at the same moment. Press Esc to return to the selector. Debug links accept `&listen=1` through `&listen=14` and `&mix=retro` or `&mix=full`.
 
 In normal play, use **Esc → Soundtrack** to choose an edition. Your save remembers the setting. Music volume and sound effects are independent. **Light audio** defaults to on in the browser and limits overlapping effects, with one of four voices reserved for defensive cues. The browser decodes music outside the Godot game loop and streams the current track. Both editions support seeking.
 
-* **Retro 16-bit** starts by default. The 14 loops use 4.94 MB in total as compressed mono Ogg files. The arrangements combine layered FM synth and pulse voices with percussion and short sampled textures from the original recordings.
-* **Full stereo** keeps all 14 orchestral recordings. The browser fetches individual tracks on demand. Cinderheart's fight also loads the escape cue so the switch can happen at the explosion. If a request fails, the game continues with Retro. Switch back to Full to retry.
+* **Retro 16-bit** is available under Soundtrack. The 14 loops use 4.94 MB in total as compressed mono Ogg files. The arrangements combine layered FM synth and pulse voices with percussion and short sampled textures from the original recordings.
+* **Full stereo** is the default for new players and playtest runs. Existing saves keep their selected mix. All 14 orchestral recordings are available. The browser fetches individual tracks on demand. Cinderheart's fight also loads the escape cue so the switch can happen at the explosion. If a request fails, the game continues with Retro. Switch back to Full to retry.
 
 | Scene | Theme | Compare | Stereo |
 | --- | --- | --- | --- |
@@ -102,15 +104,18 @@ The score runs about 20½ minutes in each edition. The original instrumental mus
 | Underground mazes, deepest first | [B4](https://britterm.github.io/lanternfall/?debug=1&level=1) · [B3](https://britterm.github.io/lanternfall/?debug=1&level=2) · [B2](https://britterm.github.io/lanternfall/?debug=1&level=3) · [B1](https://britterm.github.io/lanternfall/?debug=1&level=4) |
 | Dark Woods | [Forest entrance](https://britterm.github.io/lanternfall/?debug=1&level=forest) |
 | Guardians | [Iron Warden](https://britterm.github.io/lanternfall/?debug=1&level=1&at=boss) · [Briar King](https://britterm.github.io/lanternfall/?debug=1&level=3&at=boss) · [Cinderheart](https://britterm.github.io/lanternfall/?debug=1&level=forest&at=boss) |
+| Secret tapestry | [Archive](https://britterm.github.io/lanternfall/?debug=1&level=2&at=tribute) · Press E to inspect |
+| Combat practice | [Ranged parry](https://britterm.github.io/lanternfall/?debug=1&level=1&at=range) · [Thunder maul](https://britterm.github.io/lanternfall/?debug=1&level=1&at=hammer) · [Feasting monsters](https://britterm.github.io/lanternfall/?debug=1&level=4&at=dining) |
 | Timed escape | [Forest fire](https://britterm.github.io/lanternfall/?debug=1&level=forest&at=fire) |
 
-Press **1–5** in the F1 selector to enter that floor’s secret fight, **R** for ranged parry practice or **G** to try all gear. For direct jumps, append one of the following options to a numbered debug level URL.
+Press **1–5** in the F1 selector to enter that floor’s secret fight, **R** for ranged parry practice, **G** to try all gear or **T** to jump to the secret tapestry. For direct jumps, append one of the following options to a numbered debug level URL.
 
 | Visit | Option |
 | --- | --- |
 | People | `&at=guide`, `&at=rumor`, `&at=impostor`, `&at=rescue`, `&at=cache` |
 | Hidden wall or keeper | `&at=rune`, `&at=secret` |
-| Equipment and combat | `&at=armory`, `&at=shop`, `&at=gates`, `&at=range` |
+| Equipment and combat | `&at=armory`, `&at=shop`, `&at=gates`, `&at=range`, `&at=hammer` |
+| Reward and recovery screens | `&at=relic`, `&at=fallen` |
 | Ruins on level 2 | `&at=key`, `&at=wall`, `&at=ante`, `&at=tribute` |
 | Terrain | `&at=bridge` |
 | Castle rooms on level 4 | `&at=dining`, `&at=library`, `&at=throne` |
@@ -123,7 +128,7 @@ For desktop testing use Godot's user arguments. This example opens the fire chas
 
 ## Project and tests
 
-The runnable project uses the checked-in artwork. No external asset packages are required. The two bestiary sheets in `art/bestiary.png` and `art/keepers.png` are original ImageGen artwork. Godot downsamples them during import. To regenerate the original sprites, rooms and pixel lettering from their drawing code, run `python3 tools/paint.py` and `python3 tools/letters.py` with Pillow installed.
+The runnable project uses the checked-in artwork. No external asset packages are required. The two bestiary sheets in `art/bestiary.png` and `art/keepers.png` are original ImageGen artwork. Godot downsamples them during import. The animator in `scripts/actors.gd` builds pixel masks at game resolution and moves the limbs, jaws, wings and weapon grips with each creature’s stance and attack. To regenerate the original sprites, rooms and pixel lettering from their drawing code, run `python3 tools/paint.py` and `python3 tools/letters.py` with Pillow installed.
 
 From the project root, replace the engine path as needed. The adventure test simulates state transitions, combat, trading, saves, lighting, death, field quests, all eight boss fights and escape. It moves directly to some objectives. The route tests check generated layouts and wall boundaries. These tests do not measure human completion times. The journal timer is intended for tuning the 10–15 minute target.
 

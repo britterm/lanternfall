@@ -95,8 +95,9 @@ static func converse(g,id):
 			state.trick=true
 			lines=[LIARS[lv]]
 			g.spawn_impostor()
-			g.burst(g.screen_pos(Vector2(m.people[id])),Color("f25b78"),24)
-			g.sfx.play("blast")
+			g.reveal_from=Vector2(m.people[id])
+			g.reveal_to=g.enemies[-1].p
+			g.changing=1.45
 		3:
 			var remaining=0
 			for guard in m.guards:

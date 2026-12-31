@@ -28,7 +28,8 @@ func run():
 	mixer=game.sfx
 	mixer.muted=true
 	game.debug_seed=702195
-	check(not mixer.full,"start in Retro")
+	check(mixer.full,"start in full stereo")
+	mixer.full=false
 	game.navigate(KEY_M)
 	check(game.mode=="listen","sound test shortcut")
 	for id in 14:
